@@ -77,6 +77,12 @@ export default defineScene({
       let restarts = 0;
       let backoff = 1; // 10 s réels, accélérés : 1 s ici
       let phase = 'Running';
+      let retryAt: number | null = null;
+      const retryText = (): string => {
+        if (retryAt === null) return phase === 'CrashLoopBackOff' ? 'Redémarrage…' : '—';
+        const seconds = Math.max(1, Math.ceil((retryAt - w.now()) / 100));
+        return `dans ${seconds} s`;
+      };
       const draw = (): void => {
         b.put(
           pod('web', 2, -0.5, K.pod, {
@@ -96,6 +102,10 @@ export default defineScene({
                 [phase.padEnd(20), phase === 'Running' ? COL.greenD : COL.red, true],
                 String(restarts),
               ],
+              [
+                ['Relance : ', MUTED],
+                [retryText(), '#1d1b18', true],
+              ],
             ],
             { w: 300 },
           ),
@@ -108,11 +118,17 @@ export default defineScene({
         draw();
         w.after(700, () => {
           phase = 'CrashLoopBackOff';
+          const delay = backoff * 1000;
+          retryAt = w.now() + delay;
           draw();
-          w.flash('kubelet', `attente ${backoff * 10} s`, '#fff', { ms: backoff * 1000 });
-          w.after(backoff * 1000, () => {
+          w.flash('kubelet', `attente ${backoff * 10} s`, '#fff', { ms: delay });
+          const countdown = w.every(100, draw);
+          w.after(delay, () => {
+            countdown.kill();
+            retryAt = null;
             restarts++;
             backoff = Math.min(backoff * 2, 30);
+            draw();
             w.fly('kubelet', 'web', {
               kind: 'req',
               color: COL.orange,
