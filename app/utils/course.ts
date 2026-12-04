@@ -217,7 +217,7 @@ export type SceneLoader = () => Promise<SceneDef>;
 export interface Formation {
   /** Adresse de la formation (/<slug>/) et préfixe de ses clés localStorage. */
   slug: string;
-  /** Nom de la formation, par exemple « Kafka en mouvement ». */
+  /** Nom de la formation, par exemple « Kafka ». */
   titre: string;
   /** Ligne sous le titre dans la barre latérale. */
   sousTitre: string;

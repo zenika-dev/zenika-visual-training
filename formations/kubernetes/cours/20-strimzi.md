@@ -156,4 +156,4 @@ Un client externe doit joindre **chaque broker** individuellement, pas seulement
 Strimzi pilote aussi l'écosystème : `KafkaConnect` et `KafkaConnector` pour les connecteurs, `KafkaMirrorMaker2` pour répliquer entre clusters, `KafkaBridge` pour une API HTTP.
 
 > [!TIP]
-> Partitions, réplication, ISR, groupes de consumers : tout ce qui se passe **dans** Kafka est animé dans la formation [Kafka en mouvement](/kafka).
+> Partitions, réplication, ISR, groupes de consumers : tout ce qui se passe **dans** Kafka est animé dans la formation [Kafka](/kafka).

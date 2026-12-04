@@ -1,4 +1,4 @@
-# Kubernetes en mouvement : plan du cours
+# Plan de la formation Kubernetes
 
 Ce plan suit les slides Zenika « Kubernetes user » et y ajoute des chapitres absents du support (marqués ★) ainsi que deux parties « En pratique » sur des opérateurs (CloudNativePG et Strimzi).
 

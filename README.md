@@ -1,4 +1,4 @@
-# Formations en mouvement
+# Formations interactives Zenika
 
 Des formations Zenika interactives où chaque notion est une animation : Kafka et Kubernetes.
 

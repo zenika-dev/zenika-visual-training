@@ -3,7 +3,7 @@ import { defineFormation } from '~/utils/course';
 
 export default defineFormation({
   slug: 'kubernetes',
-  titre: 'Kubernetes en mouvement',
+  titre: 'Kubernetes',
   sousTitre: 'Formation utilisateur · Zenika',
   logo: 'K8',
   accroche:

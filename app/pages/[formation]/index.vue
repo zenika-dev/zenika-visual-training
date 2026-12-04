@@ -72,7 +72,7 @@ useSeoMeta({
   ogDescription: course.accroche,
   ogType: 'website',
   ogLocale: 'fr_FR',
-  ogSiteName: 'Formations en mouvement · Zenika',
+  ogSiteName: 'Formations interactives · Zenika',
   ...(course.apercu
     ? { ogImage: withBase(course.apercu), twitterCard: 'summary_large_image' as const }
     : {}),

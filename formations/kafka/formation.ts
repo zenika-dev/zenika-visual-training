@@ -3,7 +3,7 @@ import { defineFormation } from '~/utils/course';
 
 export default defineFormation({
   slug: 'kafka',
-  titre: 'Kafka en mouvement',
+  titre: 'Kafka',
   sousTitre: 'Formation développeur · Zenika',
   logo: 'K',
   accroche:

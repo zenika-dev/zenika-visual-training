@@ -1,5 +1,5 @@
 /*
- * Le site des formations « en mouvement » : une seule application Nuxt, générée en statique.
+ * Le site des formations interactives de Zenika, généré en statique avec Nuxt.
  *
  *   /                              accueil : la liste des formations
  *   /<formation>                   page d'une formation : ses leçons

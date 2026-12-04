@@ -8,14 +8,14 @@ import { formationPath } from '../utils/paths';
 
 const DESCRIPTION =
   'Des formations interactives où chaque notion devient une animation : ' +
-  FORMATIONS.map((f) => f.titre.replace(/ en mouvement$/, '')).join(', ') +
+  FORMATIONS.map((f) => f.titre).join(', ') +
   '.';
 
 useHead({ link: [{ rel: 'icon', href: favicon('Z') }] });
 useSeoMeta({
-  title: 'Formations en mouvement · Zenika',
+  title: 'Formations interactives · Zenika',
   description: DESCRIPTION,
-  ogTitle: 'Formations en mouvement · Zenika',
+  ogTitle: 'Formations interactives · Zenika',
   ogDescription: DESCRIPTION,
   ogType: 'website',
   ogLocale: 'fr_FR',
@@ -27,7 +27,7 @@ useSeoMeta({
     <header class="site-hero">
       <div class="site-wrap">
         <div class="site-eyebrow">Zenika · formations</div>
-        <h1>Formations en mouvement</h1>
+        <h1>Formations interactives</h1>
         <p>
           Des cours interactifs où chaque notion devient une animation : on voit les messages
           circuler, les pods se déplacer, les pannes se réparer.
