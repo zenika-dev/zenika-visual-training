@@ -1,0 +1,310 @@
+/*
+ * Scène « CRD et opérateurs » : CRD, opérateur, réconciliation, chemin d'admission.
+ * Une fonction par étape de cours/16-operateurs.md.
+ */
+import { COL } from '@en-mouvement/engine/iso';
+import { defineScene, type RichLine } from '@en-mouvement/engine/types';
+import type { World } from '@en-mouvement/engine/world';
+import { board, card, comp, cyl, K, manifest, pod, script, wire, type Board } from './lib/board';
+
+const DB_YAML = `
+kind: Database
+metadata:
+  name: pg-prod
+spec:
+  instances: 3`;
+
+/** Ce que l'opérateur crée pour une Database. */
+function children(b: Board, n: number, o: { svc?: boolean } = {}): void {
+  b.put(comp('sts', 5, -6, COL.yellow, 'pods', { fs: 9, label: `${n} instances` }));
+  for (let i = 0; i < 5; i++) {
+    if (i < n)
+      b.put(
+        pod('pg-' + i, 4 + i * 1.6, -1 + i * 0.3, K.v1, {
+          label: 'pg-' + (i + 1),
+          badge: i === 0 ? 'primaire' : null,
+          badgeFill: COL.yellow,
+        }),
+      );
+    else b.del('pg-' + i);
+  }
+  if (o.svc ?? true) b.put(comp('svc', 12, -6, K.svc, 'Service', { fs: 9, label: 'pg-prod-rw' }));
+  else b.del('svc');
+  b.put(comp('sec', 12, -12, K.secret, 'Secret', { fs: 9, label: 'pg-prod-app' }));
+  b.wire(wire('op', 'sts'), (o.svc ?? true) ? wire('op', 'svc') : null, wire('op', 'sec'));
+  if (!(o.svc ?? true)) b.unwire('op>svc');
+}
+
+function operator(w: World): Board {
+  const b = board(w);
+  b.put(
+    comp('user', -14, -3, K.client, 'kubectl apply'),
+    comp('api', -7, -3, K.api, 'api-server'),
+    comp('op', -1, -10, COL.purple, 'opérateur', { label: 'contrôleur pg' }),
+    manifest('cr', -14, 3, 'Database (CR)', DB_YAML, { w: 180 }),
+  ).wire(wire('user', 'api'), wire('api', 'op'));
+  return b;
+}
+
+export default defineScene({
+  legend: [
+    [K.api, 'api-server'],
+    [COL.purple, 'opérateur'],
+    [COL.yellow, 'objets créés'],
+  ],
+  steps: {
+    crd(w) {
+      const b = board(w);
+      let installed = false;
+      const draw = (): void => {
+        const lines: RichLine[] = [
+          'pods',
+          'services',
+          'deployments',
+          installed
+            ? [['backups.zenika.com  ← nouveau', COL.greenD, true]]
+            : [["backups : the server doesn't have a resource type", COL.red]],
+        ];
+        b.put(
+          comp('user', -14, -3, K.client, 'kubectl'),
+          comp('api', -6, -3, K.api, 'api-server'),
+          cyl('etcd', -6, -11, { name: 'etcd', fs: 9 }),
+          card('res', 3, -10, 'kubectl api-resources', lines, { w: 300 }),
+        )
+          .wire(wire('user', 'api'), wire('api', 'etcd'))
+          .draw();
+      };
+      draw();
+      b.draw(true);
+      script(w, [
+        [
+          800,
+          () =>
+            w.fly('user', 'api', {
+              kind: 'req',
+              color: COL.red,
+              text: 'get backups',
+              dur: 0.8,
+              failAt: 0.9,
+            }),
+        ],
+        [
+          1800,
+          () =>
+            w.fly('user', 'api', {
+              kind: 'req',
+              color: COL.purple,
+              text: 'apply crd.yaml',
+              dur: 0.8,
+            }),
+        ],
+        [
+          900,
+          () => {
+            installed = true;
+            draw();
+            w.pulse('api');
+          },
+        ],
+        [
+          1200,
+          () =>
+            w.fly('user', 'api', {
+              kind: 'req',
+              color: K.req,
+              text: 'apply backup-nuit.yaml',
+              dur: 0.8,
+            }),
+        ],
+        [
+          900,
+          () =>
+            w.fly('api', 'etcd', { kind: 'msg', color: K.req, text: 'Backup stocké', dur: 0.6 }),
+        ],
+        [1000, () => w.flash('api', "mais personne ne s'en occupe…", COL.yellow, { ms: 2000 })],
+      ]);
+    },
+
+    operateur(w) {
+      const b = operator(w);
+      b.draw(true);
+      b.put(
+        comp('sts', 5, -6, COL.yellow, 'pods', { dim: true }),
+        comp('svc', 12, -6, K.svc, 'Service', { dim: true }),
+        comp('sec', 12, -12, K.secret, 'Secret', { dim: true }),
+      ).draw(true);
+      b.del('sts', 'svc', 'sec').draw();
+      script(w, [
+        [
+          800,
+          () =>
+            w.fly('user', 'api', { kind: 'req', color: K.req, text: 'Database pg-prod', dur: 0.8 }),
+        ],
+        [
+          900,
+          () =>
+            w.fly('api', 'op', {
+              kind: 'msg',
+              color: COL.purple,
+              text: 'watch : nouvelle Database',
+              dur: 0.8,
+            }),
+        ],
+        [
+          1000,
+          () => {
+            w.fly('op', 'api', {
+              kind: 'req',
+              color: COL.purple,
+              text: 'crée Secret, pods, Service',
+              dur: 0.8,
+            });
+          },
+        ],
+        [
+          900,
+          () => {
+            children(b, 1);
+            b.draw();
+            w.flash('op', 'initialise le primaire', COL.yellow, { ms: 1200 });
+          },
+        ],
+        [
+          1500,
+          () => {
+            children(b, 2);
+            b.draw();
+            w.flash('op', 'clone et branche une réplique', COL.yellow, { ms: 1200 });
+          },
+        ],
+        [
+          1500,
+          () => {
+            children(b, 3);
+            b.draw();
+            w.flash('op', 'status : 3/3 ready', COL.green, { ms: 1400 });
+          },
+        ],
+      ]);
+    },
+
+    reconciliation(w) {
+      const b = operator(w);
+      let n = 3;
+      let svc = true;
+      let want = 3;
+      const draw = (): void => {
+        children(b, n, { svc });
+        b.put(
+          manifest(
+            'cr',
+            -14,
+            3,
+            'Database (CR)',
+            DB_YAML.replace('instances: 3', `instances: ${want}`),
+            { w: 180 },
+          ),
+        ).draw();
+      };
+      draw();
+      b.draw(true);
+      w.every(
+        1500,
+        () => {
+          w.fly('op', 'api', { kind: 'req', color: K.probe, dur: 0.5, pop: false });
+          if (!svc) {
+            w.after(500, () => {
+              svc = true;
+              w.flash('op', 'Service manquant : je le recrée', COL.yellow, { ms: 1400 });
+              draw();
+            });
+          } else if (n !== want) {
+            w.after(500, () => {
+              n += n < want ? 1 : -1;
+              w.flash('op', `instances ${n}/${want}`, COL.yellow, { ms: 1000 });
+              draw();
+            });
+          }
+        },
+        800,
+      );
+      const delSvc = (): void => {
+        svc = false;
+        w.burst('svc', 'fail');
+        draw();
+      };
+      w.after(2500, delSvc);
+      w.controls([
+        { label: 'Supprimer le Service', danger: true, fn: delSvc },
+        {
+          label: 'instances: 5',
+          on: () => want === 5,
+          fn: () => {
+            want = 5;
+            draw();
+          },
+        },
+        {
+          label: 'instances: 3',
+          on: () => want === 3,
+          fn: () => {
+            want = 3;
+            draw();
+          },
+        },
+      ]);
+    },
+
+    admission(w) {
+      const b = board(w);
+      const stages = [
+        ['authn', 'authentification', K.client],
+        ['authz', 'RBAC', COL.yellow],
+        ['mut', 'mutation', COL.purple],
+        ['schema', 'schéma', K.svc],
+        ['val', 'validation', COL.green],
+      ] as const;
+      b.put(
+        comp('user', -16, 0, K.client, 'kubectl apply'),
+        cyl('etcd', 16, 0, { name: 'etcd', fs: 9 }),
+      );
+      stages.forEach(([id, name, color], i) =>
+        b.put(comp(id, -10 + i * 5, -i * 0.3, color, name, { fs: 8.5 })),
+      );
+      const ids = ['user', ...stages.map(([id]) => id), 'etcd'];
+      for (let i = 0; i + 1 < ids.length; i++) b.wire(wire(ids[i] ?? '', ids[i + 1] ?? ''));
+      b.draw(true);
+      const cases = [
+        { text: 'Pod web', stop: null as string | null, note: { mut: '+ sidecar, + label team' } },
+        { text: 'Pod root', stop: 'val', note: { mut: '' } },
+        { text: 'Pod (alice sans droits)', stop: 'authz', note: { mut: '' } },
+      ];
+      let k = 0;
+      const run = (): void => {
+        const c = cases[k++ % cases.length];
+        if (!c) return;
+        const go = (i: number): void => {
+          const from = ids[i];
+          const to = ids[i + 1];
+          if (!from || !to) return;
+          const stop = c.stop === to;
+          w.fly(from, to, {
+            kind: 'req',
+            color: c.stop ? COL.red : K.req,
+            text: i === 0 ? c.text : null,
+            dur: 0.5,
+            ...(stop ? { failAt: 0.85 } : {}),
+            onArrive: () => {
+              if (to === 'mut' && c.note.mut) w.flash('mut', c.note.mut, COL.purple, { ms: 1000 });
+              if (to === 'etcd') w.flash('etcd', 'enregistré', COL.green, { ms: 1000 });
+              go(i + 1);
+            },
+            onFail: () => w.flash(to, 'refusé', COL.pink, { ms: 1200 }),
+          });
+        };
+        go(0);
+      };
+      w.every(4200, run, 500);
+    },
+  },
+});

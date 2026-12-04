@@ -1,0 +1,12 @@
+/* Leçons Markdown et scènes animées de la formation, chargées à la demande. */
+import type { SceneDef } from '@en-mouvement/engine/types';
+import { defineContent } from '~/utils/course';
+
+export default defineContent({
+  fichiers: import.meta.glob<string>('./cours/*.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  scenes: import.meta.glob<SceneDef>('./scenes/*.ts', { import: 'default' }),
+});

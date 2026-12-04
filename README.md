@@ -1,0 +1,69 @@
+# Formations en mouvement
+
+Des formations Zenika interactives où chaque notion est une animation : Kafka et Kubernetes.
+
+Un seul site Nuxt, entièrement pré-généré (SSG) :
+
+| Adresse                        | Page                              |
+| ------------------------------ | --------------------------------- |
+| `/`                            | Accueil : la liste des formations |
+| `/<formation>`                 | Une formation et ses leçons       |
+| `/<formation>/<leçon>/<étape>` | Une étape animée                  |
+
+## Démarrer
+
+```bash
+pnpm install
+pnpm dev        # tout le site : http://localhost:3000
+pnpm preview    # le site généré, servi comme en production : http://localhost:8080
+```
+
+## Structure
+
+| Dossier               | Rôle                                                                      |
+| --------------------- | ------------------------------------------------------------------------- |
+| `app/`                | Application Nuxt : pages, coquille, sommaire, guide, thème Zenika         |
+| `formations/index.ts` | La liste des formations, dans l'ordre de l'accueil                        |
+| `formations/<slug>/`  | Une formation : `formation.ts`, `contenu.ts`, `cours/*.md`, `scenes/*.ts` |
+| `packages/engine`     | Moteur d'animation isométrique (SVG, GSAP)                                |
+| `public/`             | Fichiers servis tels quels (images d'aperçu)                              |
+
+Le plan de la formation Kubernetes est dans `formations/kubernetes/PLAN.md`.
+
+## Écrire une leçon
+
+Une leçon est un fichier `formations/<formation>/cours/NN-slug.md` : un en-tête YAML (numéro, titre, chapitre, résumé, durée, niveau, scène, et `section: pratique` le cas échéant), puis une section `## Titre` par étape avec sa ligne de méta :
+
+```md
+id: control-plane · type: notion · court: Control plane · apprendre: Le rôle du control plane
+change: + kube-apiserver | ~ Les machines deviennent des nœuds
+```
+
+La scène `formations/<formation>/scenes/<scene>.ts` exporte `defineScene({ steps: { <id>(w) { … } } })` : une fonction par étape.
+
+## Ajouter une formation
+
+1. Créer `formations/<slug>/` avec `formation.ts` (`defineFormation` : titre, logo, accroche), `contenu.ts` (copie de celui d'une autre formation), `cours/` et `scenes/`.
+2. L'ajouter à `formations/index.ts`.
+
+Les adresses à pré-générer sont lues dans les fichiers Markdown : aucune route à déclarer.
+
+## Publier sur GitHub Pages
+
+À chaque push sur `main`, le workflow `.github/workflows/pages.yml` vérifie le code, génère le site avec `NUXT_APP_BASE_URL=/<nom du dépôt>/` et le publie sur `https://<compte>.github.io/<nom du dépôt>/`.
+
+Les liens passent par `NuxtLink` ou par `useBase()` (`app/composables/useBase.ts`) : n'écrivez pas `/…` en dur dans le code. Les liens absolus du Markdown (`[Kafka](/kafka)`) sont réécrits à l'affichage.
+
+## Publier (Coolify)
+
+Le `Dockerfile` vérifie le code (`pnpm check`), génère le site (`.output/public`) puis le sert avec nginx (`nginx.conf`).
+
+Dans Coolify : une ressource « Application » pointant sur ce dépôt, build pack **Dockerfile**, port **80**, et le nom de domaine dans « Domains ».
+
+En local :
+
+```bash
+pnpm check      # types, lint, formatage
+pnpm generate   # génère le site dans .output/public
+docker build -t en-mouvement . && docker run --rm -p 8080:80 en-mouvement
+```

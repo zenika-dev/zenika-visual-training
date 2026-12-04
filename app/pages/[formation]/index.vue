@@ -1,0 +1,137 @@
+<script setup lang="ts">
+/*
+ * Page d'une formation : /<formation>. Présente les leçons, par partie, avec la
+ * progression lue dans le navigateur une fois la page montée (le HTML pré-généré reste neutre).
+ */
+import { computed, onMounted, ref } from 'vue';
+import { NuxtLink } from '#components';
+import { createError, useHead, useRoute, useSeoMeta } from '#imports';
+import { loadCourse } from '../../composables/useCourse';
+import type { Lesson, LessonSection } from '../../utils/course';
+import { favicon } from '../../utils/favicon';
+import { useBase } from '../../composables/useBase';
+import { routeParam, stepPath } from '../../utils/paths';
+
+const route = useRoute();
+const loading = loadCourse(routeParam(route.params['formation']));
+if (!loading)
+  throw createError({ statusCode: 404, statusMessage: 'Formation introuvable', fatal: true });
+const course = await loading;
+
+const SECTIONS: readonly { id: LessonSection; title: string }[] = [
+  { id: 'cours', title: 'Cours' },
+  { id: 'pratique', title: 'En pratique' },
+];
+const sections = SECTIONS.map(({ id, title }) => ({
+  id,
+  title,
+  lessons: course.lessons.filter((l) => l.section === id),
+})).filter((s) => s.lessons.length > 0);
+
+/** Durée totale, à partir des « 45 min » ou « 1 h 30 » des leçons. */
+const minutes = (d: string): number => {
+  const h = /(\d+)\s*h/.exec(d);
+  const m = /(\d+)\s*min/.exec(d);
+  return Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0);
+};
+const total = course.lessons.reduce((n, l) => n + minutes(l.duree), 0);
+const duree = `${Math.floor(total / 60)} h${total % 60 ? ' ' + String(total % 60).padStart(2, '0') : ''}`;
+
+/* ---- progression, propre au navigateur ---- */
+const seen = ref<ReadonlySet<string>>(new Set());
+onMounted(() => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(`${course.slug}-vus`) ?? '[]');
+    if (Array.isArray(v)) seen.value = new Set(v.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    // progression illisible : on repart de zéro
+  }
+});
+const done = (l: Lesson): number =>
+  l.steps.filter((s) => seen.value.has(`${l.slug}/${s.id}`)).length;
+/** Première étape pas encore vue, pour le bouton « Reprendre ». */
+const resume = computed(() => {
+  for (const l of course.lessons)
+    for (const s of l.steps) if (!seen.value.has(`${l.slug}/${s.id}`)) return { l, s };
+  return null;
+});
+const first = course.lessons[0];
+const start = computed((): string | null => {
+  if (resume.value) return stepPath(course, resume.value.l, resume.value.s.index);
+  return first ? stepPath(course, first, 0) : null;
+});
+const started = computed(() => seen.value.size > 0);
+
+const { withBase } = useBase();
+useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
+useSeoMeta({
+  title: `${course.titre} · Zenika`,
+  description: course.accroche,
+  ogTitle: course.titre,
+  ogDescription: course.accroche,
+  ogType: 'website',
+  ogLocale: 'fr_FR',
+  ogSiteName: 'Formations en mouvement · Zenika',
+  ...(course.apercu
+    ? { ogImage: withBase(course.apercu), twitterCard: 'summary_large_image' as const }
+    : {}),
+});
+</script>
+
+<template>
+  <div class="site">
+    <header class="site-hero">
+      <div class="site-wrap">
+        <nav class="site-eyebrow" aria-label="Fil d'Ariane">
+          <NuxtLink to="/">Formations</NuxtLink> · {{ course.sousTitre }}
+        </nav>
+        <div class="site-title">
+          <span class="logo logo--lg" aria-hidden="true">{{ course.logo }}</span>
+          <h1>{{ course.titre }}</h1>
+        </div>
+        <p>{{ course.accroche }}</p>
+        <div class="site-stats">
+          <span><b>{{ course.lessons.length }}</b> leçons</span>
+          <span><b>{{ course.totalSteps }}</b> étapes animées</span>
+          <span><b>{{ duree }}</b> environ</span>
+        </div>
+        <NuxtLink v-if="start" :to="start" class="site-cta">
+          {{ started ? 'Reprendre' : 'Commencer' }} →
+        </NuxtLink>
+      </div>
+    </header>
+    <main class="site-wrap">
+      <section v-for="section in sections" :key="section.id" class="site-section">
+        <h2>{{ section.title }}</h2>
+        <ol class="site-lessons">
+          <li v-for="l in section.lessons" :key="l.slug">
+            <NuxtLink :to="stepPath(course, l, 0)" class="site-lesson">
+              <span class="site-lesson__n">{{ String(l.numero).padStart(2, '0') }}</span>
+              <span class="site-lesson__body">
+                <small>{{ l.chapitre }}</small>
+                <b>{{ l.titre }}</b>
+                <span class="site-lesson__resume">{{ l.resume }}</span>
+              </span>
+              <span class="site-lesson__meta">
+                <span>{{ l.duree }}</span>
+                <span>{{ l.niveau }}</span>
+                <span
+                  class="site-lesson__progress"
+                  :class="{ 'is-done': done(l) === l.steps.length }"
+                  >{{ done(l) }} / {{ l.steps.length }}</span
+                >
+              </span>
+            </NuxtLink>
+          </li>
+        </ol>
+      </section>
+    </main>
+    <footer class="site-wrap site-foot">
+      <template v-if="course.credits">
+        {{ course.credits.texte }}
+        <a :href="course.credits.lien">{{ course.credits.libelle }}</a>.
+      </template>
+      <template v-else>Formations Zenika.</template>
+    </footer>
+  </div>
+</template>

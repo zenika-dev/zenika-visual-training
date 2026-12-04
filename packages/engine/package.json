@@ -1,0 +1,23 @@
+{
+  "name": "@en-mouvement/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Moteur de scènes isométriques animées (SVG + GSAP), indépendant de Nuxt.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./iso": "./src/iso.ts",
+    "./types": "./src/types.ts",
+    "./world": "./src/world.ts"
+  },
+  "dependencies": {
+    "gsap": "^3.15.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "vue": "^3.5.47"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}
