@@ -144,6 +144,18 @@ export const ICONS = {
   copy: ['M8 8h12v12H8z', 'M4 16V4h12'],
   /** Compression, compaction. */
   compress: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10l7-7', 'M3 21l7-7'],
+  /** Filtre : entonnoir. */
+  filter: ['M3 4h18l-7 8.5V19l-4 2v-8.5z'],
+  /** Jointure : deux flux qui se rejoignent. */
+  merge: ['M5 3v4c0 4 7 5 7 9v5', 'M19 3v4c0 4-7 5-7 9', 'M9 18l3 3 3-3'],
+  /** Agrégat : somme. */
+  sum: ['M18 4H6l6 8-6 8h12'],
+  /** Aiguillage vers plusieurs sorties. */
+  split: ['M12 21v-6c0-4-7-5-7-9V3', 'M12 15c0-4 7-5 7-9V3', 'M2 6l3-3 3 3', 'M16 6l3-3 3 3'],
+  /** Transformation d'une valeur. */
+  swap: ['M4 8h15', 'M15 4l4 4-4 4', 'M20 16H5', 'M9 12l-4 4 4 4'],
+  /** Validation, assertion. */
+  check: [circle(12, 12, 9), 'M8 12l3 3 5-6'],
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof ICONS;

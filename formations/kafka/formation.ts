@@ -7,7 +7,7 @@ export default defineFormation({
   sousTitre: 'Formation développeur · Zenika',
   logo: 'K',
   accroche:
-    'Commit log, partitions, réplication, garanties de livraison, groupes de consumers et diagnostic du lag.',
+    'Comprendre les partitions, la réplication et les groupes de consumers, puis traiter les événements en temps réel avec Kafka Streams.',
   credits: {
     texte: 'Visuels et animations inspirés du cours interactif',
     lien: 'https://designed-to-scale.vercel.app/',
