@@ -36,7 +36,7 @@ change: + Manifeste YAML | + kubectl apply
 
 En pratique, on décrit les objets dans un **manifeste** YAML : `apiVersion`, `kind`, `metadata` (nom, labels) et `spec` (l'état désiré).
 
-`kubectl apply -f` envoie ce manifeste à l'api-server, qui le valide puis l'enregistre. On le modifie et on le réapplique pour mettre à jour l'objet.
+`kubectl apply -f` envoie le manifeste depuis le poste client au `kube-apiserver`. Celui-ci le valide, puis l’enregistre dans `etcd`, sur le plan de contrôle. Quand le pod est affecté à un nœud, son kubelet le démarre. On modifie le manifeste et on le réapplique pour mettre l’objet à jour.
 
 ```bash
 kubectl run web --image=nginx --dry-run=client -o yaml > pod.yaml

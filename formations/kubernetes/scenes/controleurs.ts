@@ -6,6 +6,7 @@ import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
 import { board, card, comp, fleet, K, MUTED, nodeRow, type Board, type Fleet } from './lib/board';
+import { API_SERVER_LABEL, apiServer, controlPlane } from './lib/control-plane';
 
 const CTRL = { x: -9, y: -8 };
 
@@ -59,7 +60,7 @@ function base(w: World, slots = 4): { b: Board; f: Fleet; redraw: (extra?: () =>
 export default defineScene({
   legend: [
     [COL.yellow, 'contrôleur'],
-    [K.api, 'api-server'],
+    [K.api, API_SERVER_LABEL],
     [K.v1, 'pod géré'],
   ],
   steps: {
@@ -68,7 +69,8 @@ export default defineScene({
       for (let i = 0; i < 3; i++) f.add('web-' + i, K.v1, undefined, { tag: 'web' });
       b.put(
         comp('ctrl', CTRL.x, CTRL.y, COL.yellow, 'contrôleur'),
-        comp('api', CTRL.x + 6, CTRL.y, K.api, 'api-server'),
+        controlPlane(CTRL.x - 1, CTRL.y - 1, 10.5, 4.5),
+        apiServer(CTRL.x + 6, CTRL.y),
         card(
           'loop',
           CTRL.x + 12,
@@ -115,7 +117,8 @@ export default defineScene({
       let desired = 3;
       b.put(
         comp('ctrl', CTRL.x, CTRL.y, COL.yellow, 'ReplicaSet web', { fs: 8.5 }),
-        comp('api', CTRL.x + 6, CTRL.y, K.api, 'api-server'),
+        controlPlane(CTRL.x - 1, CTRL.y - 1, 10.5, 4.5),
+        apiServer(CTRL.x + 6, CTRL.y),
       );
       redraw();
       b.draw(true);
@@ -161,7 +164,8 @@ export default defineScene({
       const { b, f } = base(w);
       b.put(
         comp('ctrl', CTRL.x, CTRL.y, COL.yellow, 'ReplicaSet web', { fs: 8.5 }),
-        comp('api', CTRL.x + 6, CTRL.y, K.api, 'api-server'),
+        controlPlane(CTRL.x - 1, CTRL.y - 1, 10.5, 4.5),
+        apiServer(CTRL.x + 6, CTRL.y),
         card(
           'sel',
           CTRL.x + 12,

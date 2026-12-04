@@ -8,6 +8,8 @@
 import { COL, KEYS } from '@en-mouvement/engine/iso';
 import type { Loop, World } from '@en-mouvement/engine/world';
 import type { CardSpec, LinkSpec, RichLine, Spec } from '@en-mouvement/engine/types';
+import { K } from './board';
+import { apiServer, controlPlane, etcd, kubectl } from './control-plane';
 
 export type NodeId = 'n1' | 'n2' | 'n3';
 export const NODES: readonly NodeId[] = ['n1', 'n2', 'n3'];
@@ -25,12 +27,12 @@ export interface Pod {
 
 export const MUTED = '#6c665a';
 export const COMP = {
-  api: COL.blue,
-  etcd: COL.green,
+  api: K.api,
+  etcd: K.store,
   scheduler: COL.purple,
   cm: COL.yellow,
   kubelet: COL.orange,
-  kubectl: '#ffffff',
+  kubectl: K.client,
 } as const;
 
 /** Couleur d'un pod selon sa position dans la palette des messages. */
@@ -178,17 +180,7 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
   function cpSpecs(): Spec[] {
     if (!cp) return [];
     return [
-      {
-        id: 'pad-cp',
-        type: 'pad',
-        x: -9,
-        y: -12.2,
-        w: 2 * NODE_STEP + NODE_WIDTH,
-        d: 6.3,
-        color: '#eceaf6',
-        label: 'control plane',
-        labelAt: 'front',
-      },
+      controlPlane(-9, -12.2, 2 * NODE_STEP + NODE_WIDTH, 6.3),
       {
         id: 'sched',
         type: 'block',
@@ -202,27 +194,8 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
         icon: 'grid',
         fs: 9,
       },
-      {
-        id: 'api',
-        type: 'server',
-        x: -1.6,
-        y: -11.6,
-        color: COMP.api,
-        label: 'kube-apiserver',
-      },
-      {
-        id: 'etcd',
-        type: 'cyl',
-        x: 4.6,
-        y: -10.6,
-        r: 1.05,
-        h: 1.5,
-        bands: 2,
-        color: COMP.etcd,
-        name: 'etcd',
-        icon: 'database',
-        fs: 10,
-      },
+      apiServer(-1.6, -11.6),
+      etcd(4.6, -10.6),
       {
         id: 'cm',
         type: 'block',
@@ -286,18 +259,7 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
     w.scene(
       [
         ...cpSpecs(),
-        (o.kubectl ?? false) && {
-          id: 'kubectl',
-          type: 'block',
-          x: -15.5,
-          y: -4.5,
-          w: 2.2,
-          d: 1.6,
-          h: 1,
-          color: COMP.kubectl,
-          icon: 'terminal',
-          label: 'kubectl',
-        },
+        (o.kubectl ?? false) && kubectl(-15.5, -4.5),
         ...NODES.flatMap(nodeSpecs),
         ...st.pods.map((p) => podSpec(p, pending.indexOf(p))),
         statusCard(),

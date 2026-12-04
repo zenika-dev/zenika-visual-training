@@ -7,9 +7,10 @@ import { COL } from '@en-mouvement/engine/iso';
 import { defineScene, type Legend } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
 import { cluster, COMP, NODES, podColor, type Cluster, type NodeId } from './lib/cluster';
+import { API_SERVER_LABEL } from './lib/control-plane';
 
 const CONTROL_PLANE_LEGEND: Legend = [
-  [COMP.api, 'kube-apiserver'],
+  [COMP.api, API_SERVER_LABEL],
   [COMP.etcd, 'etcd'],
   [COMP.scheduler, 'scheduler'],
   [COMP.cm, 'controller-manager'],

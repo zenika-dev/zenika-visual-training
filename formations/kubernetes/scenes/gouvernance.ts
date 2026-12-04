@@ -6,6 +6,7 @@ import { COL } from '@en-mouvement/engine/iso';
 import { defineScene, type RichLine } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
 import { board, card, comp, K, MUTED, pad, pod, wire } from './lib/board';
+import { API_SERVER_LABEL, apiServer, controlPlane, kubectl } from './lib/control-plane';
 
 /** Une requête vers l'api-server, acceptée ou refusée. */
 function ask(
@@ -31,7 +32,7 @@ function ask(
 
 export default defineScene({
   legend: [
-    [K.api, 'api-server'],
+    [K.api, API_SERVER_LABEL],
     [COL.yellow, 'Role / Binding'],
     [K.pod, 'pod'],
   ],
@@ -40,7 +41,7 @@ export default defineScene({
       const b = board(w);
       b.put(
         comp('alice', -14, -2, K.client, 'alice', { label: 'groupe dev' }),
-        comp('api', -5, -2, K.api, 'api-server'),
+        apiServer(-5, -2),
         comp('rb', -5, -9, COL.yellow, 'RoleBinding', { fs: 8.5, label: 'dev → lecteur-pods' }),
         card(
           'role',
@@ -89,7 +90,7 @@ export default defineScene({
             badge: 'sa : lecteur-config',
             badgeFill: '#fff',
           }),
-          comp('api', 3, -2, K.api, 'api-server'),
+          apiServer(3, -2),
           card(
             'tok',
             -12,
@@ -223,7 +224,7 @@ export default defineScene({
         ];
         b.put(
           comp('dev', -14, -2, K.client, 'équipe A'),
-          comp('api', -6, -2, K.api, 'api-server'),
+          apiServer(-6, -2),
           pad('ns', 0, -4, 11, 8, 'namespace equipe-a'),
           card('q', 12, -9, 'ResourceQuota', lines, { w: 220 }),
         )
@@ -269,13 +270,14 @@ export default defineScene({
     'pod-security'(w) {
       const b = board(w);
       b.put(
-        comp('dev', -16, -2, K.client, 'kubectl apply'),
-        comp('api', -8, -2, K.api, 'api-server'),
+        kubectl(-16, -2),
+        controlPlane(-9.2, -3.2, 4.4, 4.4),
+        apiServer(-8, -2),
         comp('pss', -8, -9, COL.green, 'Pod Security', { fs: 8.5, label: 'restricted' }),
         comp('kyv', -1, -9, COL.purple, 'Kyverno', { label: 'registre interne' }),
         pad('ns', 0, -3, 10, 6, 'namespace prod'),
       )
-        .wire(wire('dev', 'api'), wire('api', 'pss'), wire('api', 'kyv'))
+        .wire(wire('kubectl', 'api'), wire('api', 'pss'), wire('api', 'kyv'))
         .draw(true);
       const cases: readonly { text: string; reason: string | null }[] = [
         { text: 'image: registry.zenika.com/web', reason: null },
@@ -293,7 +295,7 @@ export default defineScene({
         () => {
           const c = cases[i++ % cases.length];
           if (!c) return;
-          w.fly('dev', 'api', {
+          w.fly('kubectl', 'api', {
             kind: 'req',
             color: c.reason ? COL.red : K.req,
             text: c.text,

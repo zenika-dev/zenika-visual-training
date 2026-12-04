@@ -5,6 +5,7 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene, type RichLine } from '@en-mouvement/engine/types';
 import { board, card, comp, cyl, K, MUTED, pod, script, wire } from './lib/board';
+import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 
 const kv = (k: string, v: string, hl = false): RichLine => [
   [k + '=', MUTED],
@@ -186,11 +187,12 @@ export default defineScene({
       let encrypted = false;
       const draw = (): void => {
         b.put(
-          comp('sec', -10, -2, K.secret, 'Secret', { label: 'db-credentials' }),
+          kubectl(-14, -2, 'RBAC : refusé'),
+          comp('sec', -4, 0, K.secret, 'Secret', { label: 'db-credentials' }),
           card(
             'yaml',
-            -10,
-            -9,
+            -14,
+            1.5,
             'kubectl get secret -o yaml',
             [
               [
@@ -204,30 +206,35 @@ export default defineScene({
             ],
             { w: 240 },
           ),
-          cyl('etcd', -2, -9, {
-            name: 'etcd',
-            fs: 9,
-            badge: encrypted ? 'chiffré (KMS)' : 'en clair',
-            badgeFill: encrypted ? COL.green : COL.pink,
+          controlPlane(-8.5, -10, 11.5, 5),
+          apiServer(-7, -9),
+          etcd(-0.8, -8, {
+            note: encrypted ? 'chiffré (KMS)' : 'en clair',
+            noteFill: encrypted ? COL.green : COL.pink,
           }),
           pod('web', 3, -1, K.pod, {
             label: 'web',
             badge: 'tmpfs /run/secrets',
             badgeFill: '#fff',
           }),
-          comp('dev', -10, 5, K.client, 'dev', { label: 'RBAC : get secrets ✗' }),
         )
-          .wire(wire('sec', 'web'), wire('sec', 'etcd'))
+          .wire(wire('kubectl', 'api'), wire('api', 'etcd'), wire('api', 'sec'), wire('sec', 'web'))
           .draw();
       };
       draw();
       b.draw(true);
+      w.legend([
+        [K.api, API_SERVER_LABEL],
+        [K.store, 'etcd'],
+        [K.secret, 'Secret'],
+        [K.pod, 'pod'],
+      ]);
       w.every(
         3000,
         () => {
           w.fly('sec', 'web', { kind: 'msg', color: K.secret, text: 'monté en fichier', dur: 0.8 });
           w.after(1200, () => {
-            w.fly('dev', 'sec', {
+            w.fly('kubectl', 'api', {
               kind: 'req',
               color: COL.red,
               text: 'kubectl get secret',

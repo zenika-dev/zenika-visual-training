@@ -5,7 +5,8 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene, type RichLine } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
-import { board, card, comp, cyl, K, manifest, pod, script, wire, type Board } from './lib/board';
+import { board, card, comp, K, manifest, pod, script, wire, type Board } from './lib/board';
+import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 
 const DB_YAML = `
 kind: Database
@@ -38,17 +39,18 @@ function children(b: Board, n: number, o: { svc?: boolean } = {}): void {
 function operator(w: World): Board {
   const b = board(w);
   b.put(
-    comp('user', -14, -3, K.client, 'kubectl apply'),
-    comp('api', -7, -3, K.api, 'api-server'),
+    kubectl(-14, -3),
+    controlPlane(-8, -4, 4.4, 4.4),
+    apiServer(-7, -3),
     comp('op', -1, -10, COL.purple, 'opérateur', { label: 'contrôleur pg' }),
     manifest('cr', -14, 3, 'Database (CR)', DB_YAML, { w: 180 }),
-  ).wire(wire('user', 'api'), wire('api', 'op'));
+  ).wire(wire('kubectl', 'api'), wire('api', 'op'));
   return b;
 }
 
 export default defineScene({
   legend: [
-    [K.api, 'api-server'],
+    [K.api, API_SERVER_LABEL],
     [COL.purple, 'opérateur'],
     [COL.yellow, 'objets créés'],
   ],
@@ -66,12 +68,13 @@ export default defineScene({
             : [["backups : the server doesn't have a resource type", COL.red]],
         ];
         b.put(
-          comp('user', -14, -3, K.client, 'kubectl'),
-          comp('api', -6, -3, K.api, 'api-server'),
-          cyl('etcd', -6, -11, { name: 'etcd', fs: 9 }),
-          card('res', 3, -10, 'kubectl api-resources', lines, { w: 300 }),
+          kubectl(-14, -3),
+          controlPlane(-7.5, -9, 11.5, 5),
+          apiServer(-6, -8),
+          etcd(0.2, -7),
+          card('res', -7, 3, 'kubectl api-resources', lines, { w: 300 }),
         )
-          .wire(wire('user', 'api'), wire('api', 'etcd'))
+          .wire(wire('kubectl', 'api'), wire('api', 'etcd'))
           .draw();
       };
       draw();
@@ -80,7 +83,7 @@ export default defineScene({
         [
           800,
           () =>
-            w.fly('user', 'api', {
+            w.fly('kubectl', 'api', {
               kind: 'req',
               color: COL.red,
               text: 'get backups',
@@ -91,7 +94,7 @@ export default defineScene({
         [
           1800,
           () =>
-            w.fly('user', 'api', {
+            w.fly('kubectl', 'api', {
               kind: 'req',
               color: COL.purple,
               text: 'apply crd.yaml',
@@ -109,7 +112,7 @@ export default defineScene({
         [
           1200,
           () =>
-            w.fly('user', 'api', {
+            w.fly('kubectl', 'api', {
               kind: 'req',
               color: K.req,
               text: 'apply backup-nuit.yaml',
@@ -138,7 +141,12 @@ export default defineScene({
         [
           800,
           () =>
-            w.fly('user', 'api', { kind: 'req', color: K.req, text: 'Database pg-prod', dur: 0.8 }),
+            w.fly('kubectl', 'api', {
+              kind: 'req',
+              color: K.req,
+              text: 'Database pg-prod',
+              dur: 0.8,
+            }),
         ],
         [
           900,
@@ -265,13 +273,15 @@ export default defineScene({
         ['val', 'validation', COL.green],
       ] as const;
       b.put(
-        comp('user', -16, 0, K.client, 'kubectl apply'),
-        cyl('etcd', 16, 0, { name: 'etcd', fs: 9 }),
+        kubectl(-16, -2.5),
+        controlPlane(-11, -10.5, 25, 10),
+        apiServer(-8.5, -9),
+        etcd(-2.3, -8),
       );
       stages.forEach(([id, name, color], i) =>
-        b.put(comp(id, -10 + i * 5, -i * 0.3, color, name, { fs: 8.5 })),
+        b.put(comp(id, -9 + i * 4.9, -4, color, name, { fs: 8.5 })),
       );
-      const ids = ['user', ...stages.map(([id]) => id), 'etcd'];
+      const ids = ['kubectl', 'api', ...stages.map(([id]) => id), 'api', 'etcd'];
       for (let i = 0; i + 1 < ids.length; i++) b.wire(wire(ids[i] ?? '', ids[i + 1] ?? ''));
       b.draw(true);
       const cases = [
@@ -304,7 +314,7 @@ export default defineScene({
         };
         go(0);
       };
-      w.every(4200, run, 500);
+      w.every(5200, run, 500);
     },
   },
 });

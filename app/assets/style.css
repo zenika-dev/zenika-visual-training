@@ -1049,6 +1049,24 @@ kbd {
 .prose li {
   margin-bottom: 4px;
 }
+.prose pre {
+  max-width: 100%;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 12px;
+}
+.prose pre > code {
+  display: block;
+  min-width: max-content;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+}
 .callout {
   border: 1px solid var(--line);
   border-left: 4px solid var(--line-strong);

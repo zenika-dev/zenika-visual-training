@@ -7,6 +7,7 @@ import { defineScene } from '@en-mouvement/engine/types';
 import type { RichLine } from '@en-mouvement/engine/types';
 import { createActor } from 'xstate';
 import { board, card, comp, cyl, K, manifest, MUTED, pad, pod, script, wire } from './lib/board';
+import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 import { initMachine } from './pods/init-machine';
 
 const POD_YAML = `
@@ -73,21 +74,33 @@ export default defineScene({
     manifeste(w) {
       const b = board(w);
       b.put(
-        comp('kubectl', -10, -2, K.client, '$_', { label: 'kubectl apply -f pod.yaml' }),
-        manifest('yaml', -10, 2, 'pod.yaml', POD_YAML, { dx: -40, dy: 10 }),
-        comp('api', -2, -2, K.api, 'api-server'),
-        cyl('etcd', -1.6, -6, { name: 'etcd', fs: 9 }),
-        pad('node', 5, -3, 6, 5, 'node-1'),
-        comp('kubelet', 5.6, -2.3, COL.orange, 'kubelet', { w: 2, d: 1.4 }),
+        kubectl(-12, -1),
+        manifest('yaml', -12, 2, 'pod.yaml', POD_YAML, { dx: -40, dy: 10, w: 200 }),
+        controlPlane(-6, -9, 12, 5),
+        apiServer(-4.6, -8.2),
+        etcd(1.6, -7.2),
+        pad('node', 5.9, 1.4, 6, 5, 'node-1'),
+        comp('kubelet', 6.5, 2.1, COL.orange, 'kubelet', { w: 2, d: 1.4 }),
       )
         .wire(wire('kubectl', 'api'), wire('api', 'etcd'), wire('api', 'kubelet'))
         .draw(true);
+      w.legend([
+        [K.api, API_SERVER_LABEL],
+        [K.store, 'etcd'],
+        [COL.orange, 'kubelet et pod'],
+      ]);
       const apply = (): void => {
         b.del('web').draw();
         script(w, [
           [
             0,
-            () => w.fly('kubectl', 'api', { kind: 'req', color: K.pod, text: 'Pod web', dur: 0.8 }),
+            () =>
+              w.fly('kubectl', 'api', {
+                kind: 'req',
+                color: K.client,
+                text: 'apply -f pod.yaml',
+                dur: 0.8,
+              }),
           ],
           [
             900,
@@ -113,7 +126,7 @@ export default defineScene({
             900,
             () => {
               b.put(
-                pod('web', 8.3, -1.5, K.pod, {
+                pod('web', 10.6, 2.05, K.pod, {
                   label: 'web',
                   badge: 'Running',
                   badgeFill: COL.green,
