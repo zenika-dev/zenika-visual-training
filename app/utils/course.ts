@@ -233,11 +233,18 @@ export interface Formation {
   logo: string;
   /** Présentation en une ou deux phrases, pour l'accueil et les aperçus de partage. */
   accroche: string;
-  credits?: { texte: string; lien: string; libelle: string };
+  credits: { texte: string; lien: string; libelle: string };
 }
 
-export function defineFormation(f: Formation): Formation {
-  return f;
+export function defineFormation(f: Omit<Formation, 'credits'>): Formation {
+  return {
+    ...f,
+    credits: {
+      texte: 'Visuels et animations inspirés du cours interactif',
+      lien: 'https://designed-to-scale.vercel.app/',
+      libelle: 'System Design (Designed to Scale)',
+    },
+  };
 }
 
 /** Ce que déclare `formations/<slug>/contenu.ts` : les leçons Markdown et les scènes. */

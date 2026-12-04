@@ -136,11 +136,8 @@ useSeoMeta({
       </section>
     </main>
     <footer class="site-wrap site-foot">
-      <template v-if="course.credits">
-        {{ course.credits.texte }}
-        <a :href="course.credits.lien">{{ course.credits.libelle }}</a>.
-      </template>
-      <template v-else>Formations Zenika.</template>
+      {{ course.credits.texte }}
+      <a :href="course.credits.lien">{{ course.credits.libelle }}</a>.
     </footer>
   </div>
 </template>

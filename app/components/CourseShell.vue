@@ -405,7 +405,7 @@ onBeforeUnmount(() => {
           </section>
         </aside>
 
-        <footer v-if="course.credits" class="credits">
+        <footer class="credits">
           {{ course.credits.texte }}
           <a :href="course.credits.lien">{{ course.credits.libelle }}</a>.
         </footer>
