@@ -38,6 +38,7 @@ export const podColor = (i: number): string => KEYS[i % KEYS.length] ?? COL.oran
 
 const SLOTS = 4;
 const NODE_STEP = 7.2;
+const NODE_WIDTH = 5.6;
 const nodeX = (n: NodeId): number => -9 + NODES.indexOf(n) * NODE_STEP;
 const slotXY = (n: NodeId, slot: number): { x: number; y: number } => ({
   x: nodeX(n) + 2.55 + (slot % 2) * 1.4,
@@ -51,8 +52,8 @@ export interface ClusterOptions {
   controlPlane?: boolean;
   /** Afficher le poste de l'utilisateur avec kubectl. */
   kubectl?: boolean;
-  /** Afficher les kubelets et les liens vers l'api-server. */
-  kubelets?: boolean;
+  /** Afficher les kubelets et leurs liens avec l'api-server. */
+  nodeComponents?: boolean;
   /** Libellé d'un nœud (« machine » quand il n'y a pas encore de Kubernetes). */
   nodeLabel?: (n: NodeId) => string;
   /** Afficher la carte d'état des pods. */
@@ -90,7 +91,7 @@ export interface Cluster {
 
 export function cluster(w: World, o: ClusterOptions = {}): Cluster {
   const cp = o.controlPlane ?? true;
-  const kubelets = o.kubelets ?? cp;
+  const nodeComponents = o.nodeComponents ?? cp;
   const label = o.nodeLabel ?? nodeName;
   let seq = 0;
 
@@ -145,16 +146,16 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
       type: 'pad',
       x,
       y: 0,
-      w: 5.6,
+      w: NODE_WIDTH,
       d: 4,
       color: down ? '#e4e4e8' : '#f1f1f4',
       dashed: down,
       label: label(n),
       labelAt: 'front',
-      badge: kubelets ? (notReady ? 'NotReady' : down ? null : 'Ready') : null,
+      badge: nodeComponents ? (notReady ? 'NotReady' : down ? null : 'Ready') : null,
       badgeFill: notReady ? COL.pink : COL.green,
     };
-    if (!kubelets) return [pad];
+    if (!nodeComponents) return [pad];
     return [
       pad,
       {
@@ -182,7 +183,7 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
         type: 'pad',
         x: -9,
         y: -12.2,
-        w: 2 * NODE_STEP + 5.6,
+        w: 2 * NODE_STEP + NODE_WIDTH,
         d: 6.3,
         color: '#eceaf6',
         label: 'control plane',
@@ -274,7 +275,7 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
     );
     if (o.kubectl ?? false)
       out.push({ id: 'l-kubectl', from: 'kubectl', to: 'api', via: 'direct' });
-    if (kubelets)
+    if (nodeComponents)
       for (const n of NODES)
         out.push({ id: 'l-' + n, from: 'api', to: 'kl-' + n, via: 'direct', cut: st.down.has(n) });
     return out;

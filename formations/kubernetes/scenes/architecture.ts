@@ -8,13 +8,13 @@ import { defineScene, type Legend } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
 import { cluster, COMP, NODES, podColor, type Cluster, type NodeId } from './lib/cluster';
 
-const LEGEND: Legend = [
+const CONTROL_PLANE_LEGEND: Legend = [
   [COMP.api, 'kube-apiserver'],
   [COMP.etcd, 'etcd'],
   [COMP.scheduler, 'scheduler'],
   [COMP.cm, 'controller-manager'],
-  [COMP.kubelet, 'kubelet'],
 ];
+const ARCHITECTURE_LEGEND: Legend = [...CONTROL_PLANE_LEGEND, [COMP.kubelet, 'kubelet']];
 
 /** Deux pods par nœud : l'état de départ de plusieurs étapes. */
 function seed(c: Cluster, count = 6): void {
@@ -44,7 +44,7 @@ function watchers(w: World): void {
 }
 
 export default defineScene({
-  legend: LEGEND,
+  legend: ARCHITECTURE_LEGEND,
   steps: {
     'sans-orchestrateur'(w) {
       const c = cluster(w, { controlPlane: false, nodeLabel: (n) => 'machine ' + n.slice(1) });
@@ -79,8 +79,9 @@ export default defineScene({
     },
 
     'control-plane'(w) {
-      const c = cluster(w, { kubectl: true, kubelets: false });
+      const c = cluster(w, { kubectl: true, nodeComponents: false });
       c.draw(true);
+      w.legend(CONTROL_PLANE_LEGEND);
       watchers(w);
       w.every(
         3400,

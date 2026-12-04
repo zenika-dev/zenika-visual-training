@@ -45,11 +45,9 @@ change: + kubelet sur chaque nœud | ~ Les machines deviennent des nœuds
 
 Chaque machine devient un **nœud** (_node_). Sur chacun tourne un agent, le **kubelet** :
 
-- il demande à l'api-server quels pods il doit faire tourner ;
+- il demande à l'api-server quels pods il doit faire tourner (lignes grises) ;
 - il les démarre via le **container runtime** (containerd, CRI-O) ;
 - il remonte régulièrement leur état et un **battement de cœur** (les petits paquets gris).
-
-Un troisième composant, **kube-proxy**, programme le réseau du nœud pour que les Services fonctionnent. On le retrouvera avec les Services.
 
 > [!NOTE]
 > Le kubelet ne démarre que les pods que l'api-server lui a attribués. Il ne décide jamais seul de l'endroit où tourne un pod.
@@ -99,7 +97,6 @@ id: recap · type: recap · court: Récap
 | scheduler          | control plane | Choisit un nœud pour chaque pod Pending                 |
 | controller-manager | control plane | Boucles de contrôle : ramène l'état réel vers le désiré |
 | kubelet            | chaque nœud   | Démarre les pods attribués, remonte leur état           |
-| kube-proxy         | chaque nœud   | Programme le réseau pour les Services                   |
 
 > [!TIP]
 > Kubernetes est une collection de boucles de contrôle autour d'une base de données. Retenir ça, c'est comprendre tout le reste.
