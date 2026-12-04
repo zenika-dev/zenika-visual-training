@@ -5,6 +5,8 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
+import { createActor } from 'xstate';
+import { fluxMachine } from './gitops/flux-machine';
 import {
   board,
   card,
@@ -185,8 +187,7 @@ export default defineScene({
 
     flux(w) {
       const b = board(w);
-      let v = 0;
-      const draw = (): void => {
+      const draw = (sourceRevision: number, appliedRevision: number): void => {
         b.put(
           comp('dev', -18, -10, K.client, 'développeur'),
           comp('git', -11, -10, COL.purple, 'Git'),
@@ -198,7 +199,7 @@ export default defineScene({
             -18,
             -3,
             'GitRepository apps',
-            `interval: 1m\nref: { branch: main }\nrevision: main@${['a1b2c3', 'd4e5f6', '0718ab'][v % 3] ?? ''}`,
+            `interval: 1m\nref: { branch: main }\nrevision: main@${['a1b2c3', 'd4e5f6', '0718ab'][sourceRevision % 3] ?? ''}`,
             { w: 210 },
           ),
           manifest(
@@ -216,78 +217,69 @@ export default defineScene({
           wire('src', 'helm', { color: '#c9c3b6' }),
           wire('kust', 'prod'),
         );
-        cluster(b, 'prod', 9, -9, 'namespace prod', 3, v, { tag: 'v' + String(v + 1) });
+        cluster(b, 'prod', 9, -9, 'namespace prod', 3, appliedRevision, {
+          tag: 'v' + String(appliedRevision + 1),
+        });
         b.draw();
       };
-      draw();
+      const actor = createActor(
+        fluxMachine.provide({
+          actions: {
+            animateCommit: ({ self }) => {
+              commit(w, 'commit', () => self.send({ type: 'COMMIT_RECEIVED' }));
+            },
+            showCommitReceived: () => w.pulse('git'),
+            checkGit: ({ self }) => {
+              w.fly('src', 'git', { kind: 'req', color: FLUX, dur: 0.6, pop: false });
+              w.after(700, () => self.send({ type: 'GIT_CHECK_FINISHED' }));
+            },
+            showNoChanges: () => w.flash('src', 'rien de neuf', '#fff', { ms: 800 }),
+            fetchAndApply: ({ context, self }) => {
+              draw(context.sourceRevision, context.appliedRevision);
+              w.fly('git', 'src', {
+                kind: 'msg',
+                color: COL.purple,
+                text: 'nouvelle révision',
+                dur: 0.7,
+              });
+              script(w, [
+                [
+                  900,
+                  () =>
+                    w.fly('src', 'kust', { kind: 'msg', color: FLUX, text: 'artefact', dur: 0.6 }),
+                ],
+                [
+                  800,
+                  () =>
+                    w.fly('kust', 'prod', {
+                      kind: 'req',
+                      color: FLUX,
+                      text: 'apply + wait',
+                      dur: 0.8,
+                      onArrive: () => self.send({ type: 'APPLY_FINISHED' }),
+                    }),
+                ],
+              ]);
+            },
+            showAppliedRevision: ({ context }) => {
+              draw(context.sourceRevision, context.appliedRevision);
+              w.flash('kust', 'Ready : Applied revision', COL.green, { ms: 1400 });
+            },
+          },
+        }),
+      ).start();
+      w.onReset(() => actor.stop());
+      const { sourceRevision, appliedRevision } = actor.getSnapshot().context;
+      draw(sourceRevision, appliedRevision);
       b.draw(true);
-      const cycle = (changed: boolean): void => {
-        script(w, [
-          [0, () => w.fly('src', 'git', { kind: 'req', color: FLUX, dur: 0.6, pop: false })],
-          [
-            700,
-            () => {
-              if (changed) {
-                v++;
-                draw();
-                w.fly('git', 'src', {
-                  kind: 'msg',
-                  color: COL.purple,
-                  text: 'nouvelle révision',
-                  dur: 0.7,
-                });
-              } else w.flash('src', 'rien de neuf', '#fff', { ms: 800 });
-            },
-          ],
-          [
-            900,
-            () => {
-              if (changed)
-                w.fly('src', 'kust', { kind: 'msg', color: FLUX, text: 'artefact', dur: 0.6 });
-            },
-          ],
-          [
-            800,
-            () => {
-              if (changed)
-                w.fly('kust', 'prod', {
-                  kind: 'req',
-                  color: FLUX,
-                  text: 'apply + wait',
-                  dur: 0.8,
-                  onArrive: () => {
-                    w.flash('kust', 'Ready : Applied revision', COL.green, { ms: 1400 });
-                  },
-                });
-            },
-          ],
-        ]);
-      };
-      let pending = false;
-      w.every(
-        3600,
-        () => {
-          cycle(pending);
-          pending = false;
-        },
-        1200,
-      );
-      const push = (): void => {
-        commit(w, 'tag v' + String(v + 2), () => {
-          pending = true;
-          w.pulse('git');
-        });
-      };
+
+      const reconcile = (): void => actor.send({ type: 'RECONCILE_REQUESTED' });
+      const push = (): void => actor.send({ type: 'COMMIT_REQUESTED' });
+      w.every(3600, reconcile, 1200);
       w.after(2200, push);
       w.controls([
         { label: 'Nouveau commit', fn: push },
-        {
-          label: 'flux reconcile',
-          fn: () => {
-            cycle(pending);
-            pending = false;
-          },
-        },
+        { label: 'flux reconcile', fn: reconcile },
       ]);
     },
 

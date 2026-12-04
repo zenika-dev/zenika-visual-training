@@ -129,6 +129,7 @@ export class World {
   private readonly logs = new Map<string, LogData>();
   private readonly tasks = new Set<Timer>();
   private readonly tweens = new Set<gsap.core.Tween>();
+  private readonly cleanups = new Set<() => void>();
   private readonly cam: Box = { x: -500, y: -320, w: 1000, h: 640 };
   private readonly ro: ResizeObserver;
   /** Recadrage différé : on attend la fin d'un redimensionnement (barre latérale qui s'anime). */
@@ -232,12 +233,19 @@ export class World {
     gsap.globalTimeline.timeScale(k);
   }
 
+  /** Libère une ressource de l'étape au prochain reset, y compris à la destruction. */
+  onReset(cleanup: () => void): void {
+    this.cleanups.add(cleanup);
+  }
+
   /** Arrête la simulation de l'étape en cours (les entités restent, pour être animées vers l'étape suivante). */
   reset(): void {
     for (const t of this.tasks) t.kill();
     for (const t of this.tweens) t.kill();
     this.tasks.clear();
     this.tweens.clear();
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups.clear();
     this.L.packets.replaceChildren();
     this.L.fx.replaceChildren();
     for (const [id, d] of this.logs) {
