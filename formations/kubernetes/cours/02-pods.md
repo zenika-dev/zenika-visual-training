@@ -92,7 +92,7 @@ change: + 6 pods étiquetés | + Boutons de sélection
 
 Un **label** est une paire clé-valeur posée sur un objet : `app=web`, `env=prod`, `tier=front`. Il ne change rien au fonctionnement du pod : il sert à **sélectionner**.
 
-Les sélecteurs sont partout : `kubectl`, Services, ReplicaSets, NetworkPolicies… Essayez les boutons.
+Les sélecteurs sont partout : `kubectl`, Services, ReplicaSets, NetworkPolicies… Essayez `app=web,env=prod` : une coche marque les pods qui ont les deux labels. Les autres restent visibles en gris.
 
 ```bash
 kubectl get pods --show-labels

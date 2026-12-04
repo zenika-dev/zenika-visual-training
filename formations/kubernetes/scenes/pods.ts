@@ -246,53 +246,68 @@ export default defineScene({
 
     labels(w) {
       const b = board(w);
+      const appearances = {
+        web: { color: K.v1, icon: 'globe', w: 2.4, d: 1.65, h: 0.9 },
+        api: { color: K.v2, icon: 'server', w: 1.65, d: 1.65, h: 1.3 },
+        db: { color: K.v3, icon: 'database', w: 2.1, d: 2.1, h: 1.2 },
+      } as const;
       const pods = [
-        { id: 'a', app: 'web', env: 'prod', c: K.v1 },
-        { id: 'b', app: 'web', env: 'prod', c: K.v1 },
-        { id: 'c', app: 'web', env: 'dev', c: K.v1 },
-        { id: 'd', app: 'api', env: 'prod', c: K.v2 },
-        { id: 'e', app: 'api', env: 'dev', c: K.v2 },
-        { id: 'f', app: 'db', env: 'prod', c: K.v3 },
-      ];
+        { name: 'web-1', app: 'web', env: 'prod' },
+        { name: 'web-2', app: 'web', env: 'prod' },
+        { name: 'api-1', app: 'api', env: 'prod' },
+        { name: 'web-3', app: 'web', env: 'dev' },
+        { name: 'api-2', app: 'api', env: 'dev' },
+        { name: 'db-1', app: 'db', env: 'prod' },
+      ] as const;
       let sel: { app?: string; env?: string } = {};
       const match = (p: (typeof pods)[number]): boolean =>
         (sel.app === undefined || p.app === sel.app) &&
         (sel.env === undefined || p.env === sel.env);
-      const selText = (): string =>
-        Object.entries(sel)
-          .map(([k, v]) => `${k}=${v}`)
-          .join(',') || '(aucun)';
-      const draw = (): void => {
+      const draw = (fit = false): void => {
+        const filters = Object.entries(sel).map(([key, value]) => `${key}=${value}`);
         pods.forEach((p, i) => {
+          const column = i % 3;
+          const row = Math.floor(i / 3);
+          // La projection isométrique transforme ces coordonnées en deux rangées horizontales.
+          const x = (column - 1) * 3.8 + row * 5.2;
+          const y = (1 - column) * 3.8 + row * 5.2;
+          const { color, ...shape } = appearances[p.app];
+          const selected = filters.length > 0 && match(p);
           b.put(
-            pod(p.id, -3 + i * 2, 3 - i * 2, p.c, {
-              label: `app=${p.app}`,
-              note: `env=${p.env}`,
-              dim: !match(p),
-              badge: match(p) && Object.keys(sel).length ? '✓' : null,
-              badgeFill: COL.green,
+            comp(p.name, x, y, match(p) ? color : '#d9dce3', p.name, {
+              ...shape,
+              label: `app=${p.app} · env=${p.env}`,
+              labelFill: selected ? '#dcf6dd' : '#fff',
+              badge: selected ? '✓' : null,
+              badgeFill: '#dcf6dd',
             }),
           );
         });
         b.put(
           card(
             'sel',
-            -6,
-            -7,
-            'kubectl get pods -l',
-            [[[selText(), '#4a55c9', true]], `${pods.filter(match).length} pod(s)`],
-            {
-              w: 210,
-            },
+            -8,
+            -8,
+            'Sélecteur de pods',
+            [
+              [[filters.join(',') || 'Aucun filtre', '#4a55c9', true]],
+              `${pods.filter(match).length} / ${pods.length} pods correspondent`,
+            ],
+            { w: 240, dx: -120 },
           ),
-        ).draw();
+        ).draw(fit);
       };
-      draw();
-      b.draw(true);
+      w.legend([
+        [K.v1, 'app=web'],
+        [K.v2, 'app=api'],
+        [K.v3, 'app=db'],
+        ['#d9dce3', 'Hors sélection'],
+      ]);
+      draw(true);
       const pick = (s: { app?: string; env?: string }) => (): void => {
         sel = s;
         draw();
-        for (const p of pods) if (match(p)) w.pulse(p.id);
+        for (const p of pods) if (match(p)) w.pulse(p.name);
       };
       w.controls([
         {
@@ -310,10 +325,8 @@ export default defineScene({
           fn: pick({ app: 'web', env: 'prod' }),
           on: () => sel.app === 'web' && sel.env === 'prod',
         },
-        { label: 'Tout', fn: pick({}) },
+        { label: 'Tout', fn: pick({}), on: () => Object.keys(sel).length === 0 },
       ]);
-      w.after(1200, pick({ app: 'web' }));
-      w.after(3600, pick({ app: 'web', env: 'prod' }));
     },
 
     namespaces(w) {
