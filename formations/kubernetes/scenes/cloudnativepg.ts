@@ -258,6 +258,11 @@ export default defineScene({
       const heal = (): void => {
         const old = [...s.down][0];
         if (old === undefined) return;
+        if (old === s.primary) {
+          // la bascule n'a pas encore eu lieu : on la laisse finir
+          w.flash('op', 'bascule en cours…', COL.yellow, { ms: 1200 });
+          return;
+        }
         s.down.clear();
         s.note[old] = 'pg_rewind…';
         s.draw();
@@ -282,8 +287,11 @@ export default defineScene({
       const s = pg(w);
       let lost = false;
       let restored = false;
+      let restoring = false;
       s.draw();
       const extra = (): void => {
+        // une nouvelle perte efface la restauration précédente
+        if (!restored) s.b.del('restore').unwire('s3>restore');
         s.b
           .put(
             cyl('s3', -9, -18, { r: 1.2, h: 1.4, bands: 3, color: COL.yellow, name: 'S3', fs: 9 }),
@@ -339,7 +347,9 @@ export default defineScene({
           label: 'DROP TABLE accidentel',
           danger: true,
           fn: () => {
+            if (lost && !restored) return;
             lost = true;
+            restored = false;
             w.flash('pg-0', 'DROP TABLE commandes', COL.pink, { ms: 1400 });
             for (const r of s.replicas())
               w.fly('pg-0', 'pg-' + r, { kind: 'msg', color: COL.red, text: 'répliqué', dur: 0.6 });
@@ -349,13 +359,19 @@ export default defineScene({
         {
           label: 'Restaurer à 14:31',
           fn: () => {
-            if (!lost || restored) return;
+            if (restoring) return;
+            if (!lost || restored) {
+              w.flash('s3', 'rien à restaurer', COL.yellow, { ms: 1200 });
+              return;
+            }
+            restoring = true;
             w.fly('s3', 'node-0', {
               kind: 'msg',
               color: COL.yellow,
               text: 'base + WAL jusqu’à 14:31',
               dur: 1.2,
               onArrive: () => {
+                restoring = false;
                 restored = true;
                 extra();
               },

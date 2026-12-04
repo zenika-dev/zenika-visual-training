@@ -53,17 +53,26 @@ export default defineScene({
       w.legend([[COL.orange, 'conteneur']]);
       w.watch([['run', 'Conteneurs en marche', () => runningTone(c, 6)]]);
       const crash = (): void => {
+        if (c.down.has('n2')) return;
         c.killNode('n2');
         w.after(1600, () => {
-          w.flash('pad-n2', 'personne ne relance ces conteneurs', COL.pink, { ms: 2600, dy: -30 });
+          if (c.down.has('n2'))
+            w.flash('pad-n2', 'personne ne relance ces conteneurs', COL.pink, {
+              ms: 2600,
+              dy: -30,
+            });
         });
       };
       w.after(2200, crash);
       w.controls([
+        { label: 'Arrêter la machine 2', fn: crash, danger: true },
         {
           label: 'Redémarrer la machine 2',
           fn: () => {
-            c.restartNode('n2');
+            if (!c.down.has('n2')) return;
+            // sans orchestrateur, c'est un humain qui redémarre la machine et relance tout
+            c.restartNode('n2', true);
+            w.flash('pad-n2', 'relancés à la main', COL.green, { ms: 2200, dy: -30 });
           },
         },
       ]);
@@ -195,7 +204,8 @@ export default defineScene({
         {
           label: 'Redémarrer node-2',
           fn: () => {
-            c.restartNode(victim);
+            // revenu avant d'être déclaré NotReady : ses pods n'ont pas été remplacés, ils repartent
+            c.restartNode(victim, !c.notReady.has(victim));
           },
         },
       ]);

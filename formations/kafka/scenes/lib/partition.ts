@@ -334,6 +334,8 @@ export function partition(w: World, o: PartitionOptions = {}): PartitionSim {
     },
     detect(b, then) {
       w.after(1600, () => {
+        // redémarré entre-temps : le controller n'a rien vu
+        if (live(b)) return;
         w.flash('ctrl', `broker ${num(b)} ne répond plus`, COL.pink, { ms: 2000 });
         st.isr.delete(b);
         draw();

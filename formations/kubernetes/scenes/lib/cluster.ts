@@ -79,7 +79,11 @@ export interface Cluster {
   /** Création complète : écriture dans etcd, placement, démarrage. */
   create(name: string, color: string, then?: () => void): Pod;
   killNode(n: NodeId): void;
-  restartNode(n: NodeId): void;
+  /**
+   * Remet le nœud en service. Par défaut il revient vide (ses pods ont été remplacés ailleurs) ;
+   * avec `relaunch`, ses conteneurs repartent sur place, comme quand un humain les relance.
+   */
+  restartNode(n: NodeId, relaunch?: boolean): void;
   /** Les kubelets envoient régulièrement un battement de cœur à l'api-server. */
   heartbeats(ms?: number): Loop;
 }
@@ -414,12 +418,17 @@ export function cluster(w: World, o: ClusterOptions = {}): Cluster {
     draw();
   }
 
-  function restartNode(n: NodeId): void {
+  function restartNode(n: NodeId, relaunch = false): void {
     if (!st.down.has(n)) return;
     st.down.delete(n);
     st.notReady.delete(n);
-    // le nœud revient vide : ses anciens pods ont été remplacés ailleurs
-    st.pods = st.pods.filter((p) => !(p.node === n && p.phase === 'Lost'));
+    const lost = (p: Pod): boolean => p.node === n && p.phase === 'Lost';
+    if (relaunch) {
+      for (const p of st.pods) if (lost(p)) p.phase = 'Running';
+    } else {
+      // le nœud revient vide : ses anciens pods ont été remplacés ailleurs
+      st.pods = st.pods.filter((p) => !lost(p));
+    }
     w.flash('pad-' + n, nodeName(n) + ' de nouveau Ready', COL.green, { ms: 2000 });
     draw();
   }

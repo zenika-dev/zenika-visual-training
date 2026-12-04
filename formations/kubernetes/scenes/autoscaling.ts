@@ -302,7 +302,10 @@ export default defineScene({
       redraw();
       b.draw(true);
       const burst = (): void => {
-        if (names.length >= 4) return;
+        if (names.length >= 4) {
+          w.flash('ca', 'maxNodes atteint (4)', COL.yellow, { ms: 1400 });
+          return;
+        }
         for (let i = 0; i < 4; i++) pending.push('pend-' + Math.random().toString(36).slice(2, 6));
         redraw();
         w.after(1200, () => {

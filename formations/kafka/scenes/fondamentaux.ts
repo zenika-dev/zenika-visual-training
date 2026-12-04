@@ -687,6 +687,18 @@ export default defineScene({
         },
         1200,
       );
+      /** Vote Raft parmi les controllers vivants, s'il n'y a plus d'actif. */
+      const elect = (): void => {
+        w.after(1600, () => {
+          if (st.active) return;
+          const next = CTRLS.find(live);
+          if (!next) return;
+          st.active = next;
+          st.epoch++;
+          draw();
+          w.flash(next, `élu actif (vote Raft) · epoch ${st.epoch}`, COL.green, { ms: 2200 });
+        });
+      };
       const kill = (): void => {
         const c = st.active;
         if (!c) return;
@@ -695,14 +707,7 @@ export default defineScene({
         draw();
         w.burst(c, 'fail');
         w.flash(c, 'panne !', COL.pink);
-        w.after(1600, () => {
-          const next = CTRLS.find(live);
-          if (!next) return;
-          st.active = next;
-          st.epoch++;
-          draw();
-          w.flash(next, `élu actif (vote Raft) · epoch ${st.epoch}`, COL.green, { ms: 2200 });
-        });
+        elect();
       };
       w.legend([
         ['#d9d2c3', 'heartbeat broker → controller'],
@@ -726,6 +731,7 @@ export default defineScene({
             st.down.clear();
             draw();
             w.flash('c1', 'de retour comme suiveur', COL.green);
+            elect();
           },
         },
       ]);
