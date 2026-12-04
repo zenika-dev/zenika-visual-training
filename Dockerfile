@@ -4,6 +4,7 @@ RUN npm install -g pnpm@12.25.1
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile
+ARG NUXT_SITE_URL
 RUN pnpm check && pnpm generate
 
 FROM nginx:1-alpine

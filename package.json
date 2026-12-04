@@ -29,7 +29,10 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@takumi-rs/core": "^2.22.1",
     "@types/node": "^26.6.11",
+    "nuxt-jsonld": "^3.0.0",
+    "nuxt-og-image": "^7.3.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",

@@ -52,7 +52,7 @@ Les adresses à pré-générer sont lues dans les fichiers Markdown : aucune rou
 
 ## Publier sur GitHub Pages
 
-À chaque push sur `main`, le workflow `.github/workflows/pages.yml` vérifie le code, génère le site avec `NUXT_APP_BASE_URL=/<nom du dépôt>/` et le publie sur `https://<compte>.github.io/<nom du dépôt>/`.
+À chaque push sur `main`, le workflow `.github/workflows/pages.yml` vérifie le code, lit l’origine et le préfixe configurés dans GitHub Pages, puis génère et publie le site. L’origine publique sert notamment à construire les URL absolues des aperçus de partage.
 
 Les liens passent par `NuxtLink` ou par `useBase()` (`app/composables/useBase.ts`) : n'écrivez pas `/…` en dur dans le code. Les liens absolus du Markdown (`[Kafka](/kafka)`) sont réécrits à l'affichage.
 
@@ -61,6 +61,7 @@ Les liens passent par `NuxtLink` ou par `useBase()` (`app/composables/useBase.ts
 Le `Dockerfile` vérifie le code (`pnpm check`), génère le site (`.output/public`) puis le sert avec nginx (`nginx.conf`).
 
 Dans Coolify : une ressource « Application » pointant sur ce dépôt, build pack **Dockerfile**, port **80**, et le nom de domaine dans « Domains ».
+Définir `NUXT_SITE_URL` avec l’URL publique HTTPS dans les variables disponibles au build pour les aperçus de partage et les données structurées.
 
 En local :
 

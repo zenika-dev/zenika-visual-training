@@ -5,12 +5,15 @@
  */
 import { computed } from 'vue';
 import { createError, definePageMeta, useHead, useRoute, useSeoMeta } from '#imports';
+import { defineOgImage } from '#og-image/app';
+import { useJsonld } from '#jsonld';
+import { createSitePathResolver } from '#site-config/app';
 import CourseShell from '../../../components/CourseShell.vue';
 import { loadCourse, provideCourse } from '../../../composables/useCourse';
 import type { Lesson, Step } from '../../../utils/course';
-import { routeParam } from '../../../utils/paths';
+import { formationPath, routeParam } from '../../../utils/paths';
 import { favicon } from '../../../utils/favicon';
-import { useBase } from '../../../composables/useBase';
+import { courseSchema } from '../../../utils/course-schema';
 
 // Même instance d'une étape à l'autre d'une formation : la scène, le sommaire et le guide
 // ne se remontent pas. Changer de formation recrée la page.
@@ -31,19 +34,32 @@ const current = computed((): { lesson: Lesson; step: Step } => {
   return { lesson, step };
 });
 
-const { withBase } = useBase();
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
+defineOgImage('Formation.takumi', {
+  title: () => current.value.step.titre,
+  category: () => `${course.titre} · ${current.value.lesson.titre}`,
+  description: () => current.value.step.apprendre ?? current.value.lesson.resume,
+});
+const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
+const courseUrl = resolveUrl(formationPath(course));
+const stepUrl = resolveUrl(computed(() => route.path));
+useJsonld(() => ({
+  '@context': 'https://schema.org',
+  '@type': 'LearningResource',
+  name: current.value.step.titre,
+  description: current.value.step.apprendre ?? current.value.lesson.resume,
+  inLanguage: 'fr',
+  url: stepUrl.value,
+  isPartOf: courseSchema(course, courseUrl.value),
+}));
 useSeoMeta({
   title: () => `${current.value.step.titre} · ${current.value.lesson.titre} · ${course.titre}`,
   description: () => current.value.lesson.resume,
-  ogTitle: () => `${current.value.lesson.titre} · ${course.titre}`,
+  ogTitle: () => `${current.value.step.titre} · ${course.titre}`,
   ogDescription: () => current.value.lesson.resume,
   ogType: 'website',
   ogLocale: 'fr_FR',
   ogSiteName: course.titre,
-  ...(course.apercu
-    ? { ogImage: withBase(course.apercu), twitterCard: 'summary_large_image' as const }
-    : {}),
 });
 </script>
 

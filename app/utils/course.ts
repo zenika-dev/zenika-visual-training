@@ -225,8 +225,6 @@ export interface Formation {
   logo: string;
   /** Présentation en une ou deux phrases, pour l'accueil et les aperçus de partage. */
   accroche: string;
-  /** Image d'aperçu pour les partages, servie depuis public/. */
-  apercu?: string;
   credits?: { texte: string; lien: string; libelle: string };
 }
 

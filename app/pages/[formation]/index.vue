@@ -6,11 +6,14 @@
 import { computed, onMounted, ref } from 'vue';
 import { NuxtLink } from '#components';
 import { createError, useHead, useRoute, useSeoMeta } from '#imports';
+import { defineOgImage } from '#og-image/app';
+import { useJsonld } from '#jsonld';
+import { createSitePathResolver } from '#site-config/app';
 import { loadCourse } from '../../composables/useCourse';
 import type { Lesson, LessonSection } from '../../utils/course';
 import { favicon } from '../../utils/favicon';
-import { useBase } from '../../composables/useBase';
-import { routeParam, stepPath } from '../../utils/paths';
+import { formationPath, routeParam, stepPath } from '../../utils/paths';
+import { courseSchema } from '../../utils/course-schema';
 import CourseSearch from '../../components/CourseSearch.vue';
 
 const route = useRoute();
@@ -63,8 +66,17 @@ const start = computed((): string | null => {
 });
 const started = computed(() => seen.value.size > 0);
 
-const { withBase } = useBase();
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
+defineOgImage('Formation.takumi', {
+  title: course.titre,
+  category: 'Formation interactive',
+  description: course.accroche,
+});
+const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
+useJsonld({
+  '@context': 'https://schema.org',
+  ...courseSchema(course, resolveUrl(formationPath(course)).value),
+});
 useSeoMeta({
   title: `${course.titre} · Zenika`,
   description: course.accroche,
@@ -73,9 +85,6 @@ useSeoMeta({
   ogType: 'website',
   ogLocale: 'fr_FR',
   ogSiteName: 'Formations interactives · Zenika',
-  ...(course.apercu
-    ? { ogImage: withBase(course.apercu), twitterCard: 'summary_large_image' as const }
-    : {}),
 });
 </script>
 

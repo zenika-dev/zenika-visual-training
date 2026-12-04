@@ -46,6 +46,12 @@ export default defineNuxtConfig({
     },
   },
   nitro: { preset: 'static' },
+  site: { name: 'Formations interactives · Zenika' },
+  ogImage: {
+    zeroRuntime: true,
+    defaults: { width: 1200, height: 630 },
+    includeTwitter: true,
+  },
   typescript: {
     strict: true,
     tsConfig: {
@@ -65,6 +71,8 @@ export default defineNuxtConfig({
     },
   },
   modules: [
+    'nuxt-og-image',
+    'nuxt-jsonld',
     (_options, nuxt) => {
       const routes = siteRoutes(nuxt.options.rootDir);
       nuxt.hook('nitro:config', (config) => {

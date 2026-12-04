@@ -29,10 +29,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - uses: actions/configure-pages@v5
+        id: pages
       - run: pnpm generate
         env:
-          NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
-      - uses: actions/configure-pages@v5
+          NUXT_APP_BASE_URL: ${{ steps.pages.outputs.base_path }}/
+          NUXT_SITE_URL: ${{ steps.pages.outputs.origin }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .output/public
