@@ -4,6 +4,7 @@
  */
 import { defineScene, type WatchItem } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
+import { createActor, setup } from 'xstate';
 import { COL } from '@en-mouvement/engine/iso';
 import {
   BROKERS,
@@ -227,43 +228,94 @@ export default defineScene({
         ['perdus', 'Messages perdus', () => [lost, lost ? 'bad' : 'good'] as const],
       ]);
       const ISR2 = ['b1', 'b2'] as const;
-      w.controls([
-        {
-          label: 'unclean = false',
-          on: () => !st.unclean,
-          fn: () => {
-            st.unclean = false;
+      type ElectionEvent =
+        | { type: 'SET_UNCLEAN'; enabled: boolean }
+        | { type: 'FAIL_ISR' | 'FAILURE_DETECTED' | 'ELECTED' | 'RESTART' };
+      const restore = (): void => {
+        for (const broker of ISR2) {
+          if (st.live(broker)) continue;
+          st.down.delete(broker);
+          if (st.leader !== 'b3') continue;
+          w.truncate(L(broker), w.end(L('b3')));
+          st.caught[broker] = w.now();
+          w.flash(broker, 'tronqué : messages effacés', COL.pink);
+        }
+        st.draw();
+        st.updateHw();
+      };
+      const election = setup<{ attempt: number }, ElectionEvent>({});
+      const machine = election.createMachine({
+        context: { attempt: 0 },
+        initial: 'inSync',
+        on: {
+          SET_UNCLEAN: {
+            actions: ({ event }) => {
+              st.unclean = event.enabled;
+            },
           },
         },
-        {
-          label: 'unclean = true',
-          on: () => st.unclean,
-          fn: () => {
-            st.unclean = true;
+        states: {
+          inSync: {
+            on: {
+              FAIL_ISR: {
+                target: 'detecting',
+                actions: election.assign({ attempt: ({ context }) => context.attempt + 1 }),
+              },
+            },
           },
-        },
-        {
-          label: 'Panne des ISR',
-          danger: true,
-          fn: () => {
-            if (!st.live('b1')) return;
-            st.kill('b1');
-            w.after(250, () => {
-              st.kill('b2');
-            });
-            st.detect('b1', () => {
+          detecting: {
+            entry: ({ context, self }) => {
+              const isCurrent = (): boolean => {
+                const state = self.getSnapshot();
+                return state.matches('detecting') && state.context.attempt === context.attempt;
+              };
+              st.kill('b1');
+              w.after(250, () => {
+                if (isCurrent()) st.kill('b2');
+              });
+              w.after(1600, () => {
+                if (!isCurrent()) return;
+                w.flash('ctrl', 'broker 1 ne répond plus', COL.pink, { ms: 2000 });
+                st.isr.delete('b1');
+                self.send({ type: 'FAILURE_DETECTED' });
+              });
+            },
+            on: {
+              RESTART: { target: 'inSync', actions: restore },
+              FAILURE_DETECTED: [
+                { guard: () => st.unclean, target: 'electing' },
+                { target: 'unavailable' },
+              ],
+            },
+          },
+          unavailable: {
+            entry: () => {
               st.isr.delete('b2');
+              st.offline = true;
               st.draw();
-              if (!st.unclean) {
-                st.offline = true;
-                st.draw();
-                w.flash('ctrl', 'aucun ISR vivant : on attend', COL.pink, { ms: 2600 });
-                return;
-              }
+              w.flash('ctrl', 'aucun ISR vivant : on attend', COL.pink, { ms: 2600 });
+            },
+            on: {
+              RESTART: {
+                target: 'inSync',
+                actions: [
+                  () => {
+                    st.isr = new Set(ISR2);
+                    st.offline = false;
+                    st.leader = 'b1';
+                    w.flash('b1', '✓ de retour, rien de perdu', COL.green);
+                  },
+                  restore,
+                ],
+              },
+            },
+          },
+          electing: {
+            entry: ({ self }) => {
               const end3 = w.end(L('b3'));
               lost = st.lastHw - end3;
-              for (const b of ISR2)
-                w.updateRecs(L(b), (r) => (r.off >= end3 ? { ...r, lost: true } : r));
+              for (const broker of ISR2)
+                w.updateRecs(L(broker), (r) => (r.off >= end3 ? { ...r, lost: true } : r));
               w.flash('ctrl', 'élection unclean du broker 3', COL.yellow, { ms: 2200 });
               st.isr = new Set(['b3']);
               st.elect('b3', () => {
@@ -271,33 +323,33 @@ export default defineScene({
                 st.pos = Math.min(st.pos, end3);
                 st.updateHw();
                 w.flash('b1', `${lost} messages validés perdus`, COL.pink, { ms: 3000 });
+                self.send({ type: 'ELECTED' });
               });
-            });
+            },
+            on: { ELECTED: 'elected' },
           },
+          elected: {
+            on: {
+              RESTART: { target: 'inSync', actions: restore },
+            },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      w.controls([
+        {
+          label: 'unclean = false',
+          on: () => !st.unclean,
+          fn: () => actor.send({ type: 'SET_UNCLEAN', enabled: false }),
         },
         {
-          label: 'Redémarrer les brokers',
-          fn: () => {
-            const waiting = st.offline;
-            for (const b of ISR2)
-              if (!st.live(b)) {
-                st.down.delete(b);
-                if (st.leader === 'b3') {
-                  w.truncate(L(b), w.end(L('b3')));
-                  st.caught[b] = w.now();
-                  w.flash(b, 'tronqué : messages effacés', COL.pink);
-                }
-              }
-            if (waiting) {
-              st.isr = new Set(ISR2);
-              st.offline = false;
-              st.leader = 'b1';
-              w.flash('b1', '✓ de retour, rien de perdu', COL.green);
-            }
-            st.draw();
-            st.updateHw();
-          },
+          label: 'unclean = true',
+          on: () => st.unclean,
+          fn: () => actor.send({ type: 'SET_UNCLEAN', enabled: true }),
         },
+        { label: 'Panne des ISR', danger: true, fn: () => actor.send({ type: 'FAIL_ISR' }) },
+        { label: 'Redémarrer les brokers', fn: () => actor.send({ type: 'RESTART' }) },
       ]);
     },
 

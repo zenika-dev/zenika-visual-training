@@ -2,6 +2,7 @@
  * Scène « Arrêt propre et disponibilité » : arrêt brutal, séquence d'arrêt, PodDisruptionBudget, drain.
  * Une fonction par étape de cours/08-arret-propre.md.
  */
+import { createActor, setup as setupMachine } from 'xstate';
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
@@ -69,13 +70,17 @@ const serve = (w: World, c: Ctx): ReturnType<typeof traffic> =>
   });
 
 /** Remplaçant créé par le ReplicaSet, Ready après un court démarrage. */
-function replace(w: World, c: Ctx, name: string): void {
+function replace(w: World, c: Ctx, name: string, done?: () => void): void {
   const p = c.f.add(name, K.v1, undefined, { ready: false });
   c.redraw();
-  if (!p) return;
+  if (!p) {
+    done?.();
+    return;
+  }
   w.after(1500, () => {
     p.ready = true;
     c.redraw();
+    done?.();
   });
 }
 
@@ -172,56 +177,87 @@ export default defineScene({
 
     pdb(w) {
       const c = setup(w, 3, 2);
-      let pdb = false;
+      const drawBudget = (enabled: boolean): void => {
+        c.b.put(
+          card(
+            'pdb',
+            6,
+            -9,
+            'PodDisruptionBudget',
+            [enabled ? 'minAvailable: 2' : [['aucun', MUTED]]],
+            { w: 200 },
+          ),
+        );
+        c.redraw();
+      };
       c.redraw();
-      c.b
-        .put(card('pdb', 6, -9, 'PodDisruptionBudget', [[['aucun', MUTED]]], { w: 200 }))
-        .draw(true);
+      drawBudget(false);
+      c.b.draw(true);
       const t = serve(w, c);
       const ready = (): number => c.f.pods.filter((p) => p.ready && p.tag !== 'term').length;
-      const upgrade = (): void => {
-        // l'outil de mise à jour vide les trois nœuds : une éviction par pod d'origine
-        const victims = c.f.pods.filter((p) => p.tag !== 'term').map((p) => p.id);
-        victims.forEach((id, i) => {
-          const tryEvict = (): void => {
-            const p = c.f.find(id);
-            if (!p || p.tag === 'term') return;
-            if (pdb && ready() - 1 < 2) {
-              w.flash(id, 'éviction refusée (PDB)', COL.yellow, { ms: 900 });
-              w.after(1200, tryEvict);
-              return;
-            }
-            p.tag = 'term';
-            c.out.add(id);
-            c.redraw();
-            w.after(400, () => {
-              c.f.remove(id);
-              c.redraw();
-              w.after(2500, () => replace(w, c, 'web'));
-            });
-          };
-          w.after(300 + i * 150, tryEvict);
-        });
-      };
+      type PdbEvent = { type: 'TOGGLE_BUDGET' | 'UPGRADE' | 'UPGRADE_FINISHED' };
+      const disruption = setupMachine<{ budget: boolean }, PdbEvent>({});
+      const machine = disruption.createMachine({
+        context: { budget: false },
+        initial: 'idle',
+        on: {
+          TOGGLE_BUDGET: {
+            actions: [
+              disruption.assign({ budget: ({ context }) => !context.budget }),
+              ({ context }) => drawBudget(context.budget),
+            ],
+          },
+        },
+        states: {
+          idle: { on: { UPGRADE: 'upgrading' } },
+          upgrading: {
+            entry: ({ self }) => {
+              // Une éviction par pod d’origine, suivie jusqu’au remplacement.
+              const victims = c.f.pods.filter((p) => p.tag !== 'term').map((p) => p.id);
+              let remaining = victims.length;
+              const finished = (): void => self.send({ type: 'UPGRADE_FINISHED' });
+              if (remaining === 0) finished();
+              const replaced = (): void => {
+                remaining--;
+                if (remaining === 0) finished();
+              };
+              victims.forEach((id, i) => {
+                const tryEvict = (): void => {
+                  const p = c.f.find(id);
+                  if (!p || p.tag === 'term') {
+                    replaced();
+                    return;
+                  }
+                  if (self.getSnapshot().context.budget && ready() - 1 < 2) {
+                    w.flash(id, 'éviction refusée (PDB)', COL.yellow, { ms: 900 });
+                    w.after(1200, tryEvict);
+                    return;
+                  }
+                  p.tag = 'term';
+                  c.out.add(id);
+                  c.redraw();
+                  w.after(400, () => {
+                    c.f.remove(id);
+                    c.redraw();
+                    w.after(2500, () => replace(w, c, 'web', replaced));
+                  });
+                };
+                w.after(300 + i * 150, tryEvict);
+              });
+            },
+            on: { UPGRADE_FINISHED: 'idle' },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const upgrade = (): void => actor.send({ type: 'UPGRADE' });
       w.after(1500, upgrade);
       w.controls([
         {
           label: 'PDB minAvailable: 2',
-          on: () => pdb,
-          fn: () => {
-            pdb = !pdb;
-            c.b.put(
-              card(
-                'pdb',
-                6,
-                -9,
-                'PodDisruptionBudget',
-                [pdb ? 'minAvailable: 2' : [['aucun', MUTED]]],
-                { w: 200 },
-              ),
-            );
-            c.redraw();
-          },
+          on: () => actor.getSnapshot().context.budget,
+          fn: () => actor.send({ type: 'TOGGLE_BUDGET' }),
         },
         { label: 'Mettre à jour les nœuds', fn: upgrade },
       ]);
@@ -248,40 +284,69 @@ export default defineScene({
         c.f.off.add('node-0');
         c.redraw();
       };
-      const drain = (): void => {
-        cordon();
-        const victims = c.f.byNode('node-0').filter((p) => p.tag !== 'ds');
-        victims.forEach((p, i) => {
-          w.after(i * 1300, () => {
-            p.tag = 'term';
-            c.out.add(p.id);
-            c.redraw();
-            w.after(600, () => {
-              const color = p.color;
-              const name = p.name;
-              c.f.remove(p.id);
-              const n = c.f.add(name, color, undefined, { ready: false });
-              c.redraw();
-              if (n)
-                w.after(1200, () => {
-                  n.ready = true;
-                  c.redraw();
-                });
-            });
-          });
-        });
-      };
       const uncordon = (): void => {
         c.f.off.delete('node-0');
         c.redraw();
       };
-      w.after(1200, cordon);
+      type DrainEvent = { type: 'CORDON' | 'DRAIN' | 'UNCORDON' | 'DRAIN_FINISHED' };
+      const machine = setupMachine<Record<string, never>, DrainEvent>({}).createMachine({
+        context: {},
+        initial: 'schedulable',
+        states: {
+          schedulable: { on: { CORDON: 'cordoned', DRAIN: 'draining' } },
+          cordoned: {
+            entry: cordon,
+            on: { DRAIN: 'draining', UNCORDON: { target: 'schedulable', actions: uncordon } },
+          },
+          draining: {
+            entry: ({ self }) => {
+              cordon();
+              const victims = c.f.byNode('node-0').filter((p) => p.tag !== 'ds');
+              let remaining = victims.length;
+              const finished = (): void => self.send({ type: 'DRAIN_FINISHED' });
+              if (remaining === 0) finished();
+              const replaced = (): void => {
+                remaining--;
+                if (remaining === 0) finished();
+              };
+              victims.forEach((p, i) => {
+                w.after(i * 1300, () => {
+                  p.tag = 'term';
+                  c.out.add(p.id);
+                  c.redraw();
+                  w.after(600, () => {
+                    c.f.remove(p.id);
+                    const n = c.f.add(p.name, p.color, undefined, { ready: false });
+                    c.redraw();
+                    if (!n) {
+                      replaced();
+                      return;
+                    }
+                    w.after(1200, () => {
+                      n.ready = true;
+                      c.redraw();
+                      replaced();
+                    });
+                  });
+                });
+              });
+            },
+            on: { DRAIN_FINISHED: 'cordoned' },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const mark = (): void => actor.send({ type: 'CORDON' });
+      const drain = (): void => actor.send({ type: 'DRAIN' });
+      const reopen = (): void => actor.send({ type: 'UNCORDON' });
+      w.after(1200, mark);
       w.after(2600, drain);
-      w.after(9000, uncordon);
+      w.after(9000, reopen);
       w.controls([
-        { label: 'cordon', on: () => c.f.off.has('node-0'), fn: cordon },
+        { label: 'cordon', on: () => c.f.off.has('node-0'), fn: mark },
         { label: 'drain', fn: drain },
-        { label: 'uncordon', fn: uncordon },
+        { label: 'uncordon', fn: reopen },
       ]);
       w.watch([
         ['n1', 'Pods sur node-1', () => c.f.byNode('node-0').length],

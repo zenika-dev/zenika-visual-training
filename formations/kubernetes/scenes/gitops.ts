@@ -5,7 +5,7 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
-import { createActor } from 'xstate';
+import { createActor, setup } from 'xstate';
 import { fluxMachine } from './gitops/flux-machine';
 import {
   board,
@@ -389,9 +389,7 @@ export default defineScene({
 
     promotion(w) {
       const b = board(w);
-      let recette = 0;
-      let prod = 0;
-      const draw = (): void => {
+      const draw = (recette: number, prod: number): void => {
         b.put(
           comp('reg', -18, -12, K.client, 'registre', { label: 'web:1.5.0 publié' }),
           comp('img', -11, -12, FLUX, 'image', { fs: 9, label: 'automatisation' }),
@@ -431,86 +429,133 @@ export default defineScene({
         cluster(b, 'prod', 6, -5, 'cluster prod', 4, prod, { tag: ['1.4.2', '1.5.0'][prod] ?? '' });
         b.draw();
       };
-      draw();
-      b.draw(true);
-      const auto = (): void => {
-        if (recette) return;
-        script(w, [
-          [
-            0,
-            () => w.fly('img', 'reg', { kind: 'req', color: FLUX, text: 'semver >=1.4', dur: 0.7 }),
-          ],
-          [
-            900,
-            () =>
-              w.fly('img', 'git', {
-                kind: 'msg',
-                color: COL.purple,
-                text: 'commit tag 1.5.0',
-                dur: 0.8,
-              }),
-          ],
-          [
-            1000,
-            () => {
-              recette = 1;
-              draw();
-              w.fly('git', 'fr', {
-                kind: 'msg',
-                color: COL.purple,
-                dur: 0.7,
-                onArrive: () => {
-                  w.fly('fr', 'rec', { kind: 'req', color: FLUX, dur: 0.6 });
-                },
+      type PromotionEvent =
+        | { type: 'PUBLISH' | 'PROMOTE' | 'REPLAY' }
+        | { type: 'STAGING_UPDATE' | 'STAGING_READY' | 'PROD_UPDATE' | 'PROD_READY'; run: number };
+      const promotion = setup<{ run: number; recette: number; prod: number }, PromotionEvent>(
+        {},
+      ).extend({
+        guards: {
+          currentRun: ({ context, event }) => 'run' in event && event.run === context.run,
+        },
+      });
+      const machine = promotion.createMachine({
+        context: { run: 0, recette: 0, prod: 0 },
+        initial: 'waitingForImage',
+        on: {
+          REPLAY: {
+            target: '.waitingForImage',
+            reenter: true,
+            actions: promotion.assign(({ context }) => ({
+              run: context.run + 1,
+              recette: 0,
+              prod: 0,
+            })),
+          },
+        },
+        states: {
+          waitingForImage: {
+            entry: ({ context, self }) => {
+              w.after(context.run === 0 ? 1200 : 800, () => {
+                if (self.getSnapshot().context.run === context.run) self.send({ type: 'PUBLISH' });
               });
             },
-          ],
-          [1600, () => w.flash('rec', 'recette en 1.5.0', COL.green, { ms: 1400 })],
-        ]);
-      };
-      const promote = (): void => {
-        if (prod || !recette) return;
-        script(w, [
-          [
-            0,
-            () =>
+            on: { PUBLISH: 'publishingToStaging' },
+          },
+          publishingToStaging: {
+            entry: ({ context, self }) => {
+              w.fly('img', 'reg', { kind: 'req', color: FLUX, text: 'semver >=1.4', dur: 0.7 });
+              w.after(900, () => {
+                if (self.getSnapshot().context.run !== context.run) return;
+                w.fly('img', 'git', {
+                  kind: 'msg',
+                  color: COL.purple,
+                  text: 'commit tag 1.5.0',
+                  dur: 0.8,
+                });
+              });
+              w.after(1900, () => self.send({ type: 'STAGING_UPDATE', run: context.run }));
+            },
+            on: {
+              STAGING_UPDATE: {
+                target: 'deployingToStaging',
+                guard: 'currentRun',
+                actions: promotion.assign({ recette: 1 }),
+              },
+            },
+          },
+          deployingToStaging: {
+            entry: ({ context, self }) => {
+              w.fly('git', 'fr', {
+                kind: 'msg',
+                color: FLUX,
+                dur: 0.7,
+                onArrive: () => {
+                  if (self.getSnapshot().context.run === context.run)
+                    w.fly('fr', 'rec', { kind: 'req', color: FLUX, dur: 0.6 });
+                },
+              });
+              w.after(1600, () => self.send({ type: 'STAGING_READY', run: context.run }));
+            },
+            on: {
+              STAGING_READY: {
+                target: 'readyToPromote',
+                guard: 'currentRun',
+                actions: () => w.flash('rec', 'recette en 1.5.0', COL.green, { ms: 1400 }),
+              },
+            },
+          },
+          readyToPromote: { on: { PROMOTE: 'mergingProductionChange' } },
+          mergingProductionChange: {
+            entry: ({ context, self }) => {
               w.fly('dev', 'git', {
                 kind: 'msg',
                 color: COL.purple,
                 text: 'PR approuvée et fusionnée',
                 dur: 0.9,
-              }),
-          ],
-          [
-            1000,
-            () => {
-              prod = 1;
-              draw();
+              });
+              w.after(1000, () => self.send({ type: 'PROD_UPDATE', run: context.run }));
+            },
+            on: {
+              PROD_UPDATE: {
+                target: 'deployingToProduction',
+                guard: 'currentRun',
+                actions: promotion.assign({ prod: 1 }),
+              },
+            },
+          },
+          deployingToProduction: {
+            entry: ({ context, self }) => {
               w.fly('git', 'fp', {
                 kind: 'msg',
-                color: COL.purple,
+                color: FLUX,
                 dur: 0.7,
                 onArrive: () => {
-                  w.fly('fp', 'prod', { kind: 'req', color: FLUX, dur: 0.6 });
+                  if (self.getSnapshot().context.run === context.run)
+                    w.fly('fp', 'prod', { kind: 'req', color: FLUX, dur: 0.6 });
                 },
               });
+              w.after(1600, () => self.send({ type: 'PROD_READY', run: context.run }));
             },
-          ],
-          [1600, () => w.flash('prod', 'prod en 1.5.0', COL.green, { ms: 1400 })],
-        ]);
-      };
-      w.after(1200, auto);
-      w.controls([
-        { label: 'Promouvoir en prod (PR)', fn: promote },
-        {
-          label: 'Rejouer',
-          fn: () => {
-            recette = 0;
-            prod = 0;
-            draw();
-            w.after(800, auto);
+            on: {
+              PROD_READY: {
+                target: 'promoted',
+                guard: 'currentRun',
+                actions: () => w.flash('prod', 'prod en 1.5.0', COL.green, { ms: 1400 }),
+              },
+            },
           },
+          promoted: {},
         },
+      });
+      const actor = createActor(machine);
+      actor.subscribe(({ context }) => draw(context.recette, context.prod));
+      actor.start();
+      w.onReset(() => actor.stop());
+      b.draw(true);
+      w.controls([
+        { label: 'Promouvoir en prod (PR)', fn: () => actor.send({ type: 'PROMOTE' }) },
+        { label: 'Rejouer', fn: () => actor.send({ type: 'REPLAY' }) },
       ]);
     },
 

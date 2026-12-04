@@ -26,6 +26,11 @@ Un seul site Nuxt de formations interactives, généré en statique (SSG) et ser
 
 Utilise les composants et raccourcis de UI SDK pour les interactions Vue. Consulte `node_modules/@ui-sdk/vue/docs/llms.txt` et la page du composant concerné avant d'en modifier le comportement.
 
+## Interactions des scènes
+
+- Utilise XState quand les transitions dépendent de la phase de simulation, par exemple si un clic peut arriver pendant une opération en cours. Centralise les règles dans la machine et relie les boutons et les animations par des événements nommés. Pour un réglage indépendant, garde un gestionnaire TypeScript typé.
+- Planifie les délais de simulation avec `World.after()` pour suivre la pause et la vitesse. Arrête l’acteur avec `World.onReset()` pour que « Rejouer » et la navigation recréent la simulation.
+
 ## Avant de terminer
 
 Applique Oxfmt aux fichiers modifiés (`pnpm format`) et lance `pnpm check` à la racine. Corrige les erreurs de type, de lint et de formatage liées à la modification.

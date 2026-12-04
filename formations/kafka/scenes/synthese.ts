@@ -10,6 +10,7 @@ import {
   type RichLine,
 } from '@en-mouvement/engine/types';
 import type { Timer } from '@en-mouvement/engine/world';
+import { createActor, setup } from 'xstate';
 import { COL, INK } from '@en-mouvement/engine/iso';
 import { cycle, enc, hex, murmur2, avroOrder, MUTED, PURPLE_D, type Order } from './lib/kit';
 
@@ -222,12 +223,6 @@ export default defineScene({
   ],
   steps: {
     voyage(w) {
-      const st: { i: number; loops: number; busy: boolean; timer: Timer | null } = {
-        i: 0,
-        loops: 0,
-        busy: false,
-        timer: null,
-      };
       const x0 = -12.6,
         xEnd = -12 + 4 * SX + 3;
       w.scene(
@@ -290,50 +285,79 @@ export default defineScene({
         w.pulse('st' + i);
         w.pulse('insp');
       };
-      const schedule = (ms: number): void => {
-        st.timer?.kill();
-        st.timer = w.after(ms, next);
-      };
-      const next = (): void => {
-        if (st.busy) return;
-        st.timer?.kill();
-        st.timer = null;
-        const i = st.i,
-          s = stationAt(i);
-        if (i === N - 1) {
-          st.loops++;
-          st.i = 0;
-          show(0);
-          schedule(3200);
-          return;
-        }
-        st.busy = true;
-        w.send('l' + i, {
-          text: s.pill,
-          color: s.f,
-          fs: 9.5,
-          dur: 0.9,
-          onArrive: () => {
-            st.busy = false;
-            st.i = i + 1;
-            show(st.i);
-            schedule(3600);
+      type VoyageEvent = { type: 'ADVANCE' | 'PACKET_ARRIVED' | 'PACKET_DROPPED' };
+      const voyage = setup<{ station: number; loops: number }, VoyageEvent>({});
+      let timer: Timer | null = null;
+      const machine = voyage.createMachine({
+        context: { station: 0, loops: 0 },
+        initial: 'atStation',
+        states: {
+          atStation: {
+            exit: () => {
+              timer?.kill();
+              timer = null;
+            },
+            on: {
+              ADVANCE: [
+                {
+                  guard: ({ context }) => context.station === N - 1,
+                  target: 'atStation',
+                  reenter: true,
+                  actions: [
+                    voyage.assign({ station: 0, loops: ({ context }) => context.loops + 1 }),
+                    ({ self }) => {
+                      show(0);
+                      timer = w.after(3200, () => self.send({ type: 'ADVANCE' }));
+                    },
+                  ],
+                },
+                { target: 'inTransit' },
+              ],
+            },
           },
-          onDrop: () => {
-            st.busy = false;
+          inTransit: {
+            entry: ({ context, self }) => {
+              const i = context.station;
+              const s = stationAt(i);
+              w.send('l' + i, {
+                text: s.pill,
+                color: s.f,
+                fs: 9.5,
+                dur: 0.9,
+                onArrive: () => self.send({ type: 'PACKET_ARRIVED' }),
+                onDrop: () => self.send({ type: 'PACKET_DROPPED' }),
+              });
+            },
+            on: {
+              PACKET_ARRIVED: {
+                target: 'atStation',
+                actions: [
+                  voyage.assign({ station: ({ context }) => context.station + 1 }),
+                  ({ context, self }) => {
+                    show(context.station);
+                    timer = w.after(3600, () => self.send({ type: 'ADVANCE' }));
+                  },
+                ],
+              },
+              PACKET_DROPPED: { target: 'atStation' },
+            },
           },
-        });
-      };
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const advance = (): void => actor.send({ type: 'ADVANCE' });
+      const read = () => actor.getSnapshot().context;
       show(0);
-      schedule(3000);
+      timer = w.after(3000, advance);
 
       w.watch([
-        ['station', 'Station', () => `${st.i + 1} / ${N}`],
-        ['forme', 'Forme de la donnée', () => stationAt(st.i).pill],
-        ['zone', 'Où', () => ZONE(st.i).replace('dans le ', '')],
-        ['tours', 'Tours', () => st.loops],
+        ['station', 'Station', () => `${read().station + 1} / ${N}`],
+        ['forme', 'Forme de la donnée', () => stationAt(read().station).pill],
+        ['zone', 'Où', () => ZONE(read().station).replace('dans le ', '')],
+        ['tours', 'Tours', () => read().loops],
       ]);
-      w.controls([{ label: 'Station suivante', fn: next }]);
+      w.controls([{ label: 'Station suivante', fn: advance }]);
     },
   },
 });

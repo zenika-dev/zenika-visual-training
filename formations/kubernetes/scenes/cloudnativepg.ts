@@ -5,6 +5,7 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
+import { createActor, setup } from 'xstate';
 import { board, card, comp, cyl, K, MUTED, pad, pod, script, wire, type Board } from './lib/board';
 
 const PG = '#336791';
@@ -227,55 +228,78 @@ export default defineScene({
         },
         400,
       );
-      const crash = (): void => {
-        const p = s.primary;
-        if (s.down.size) return;
-        s.down.add(p);
-        w.burst('pg-' + p, 'fail');
-        s.draw();
-        script(w, [
-          [1500, () => w.flash('op', 'primaire injoignable', COL.pink, { ms: 1200 })],
-          [
-            1300,
-            () => {
+      type FailoverEvent =
+        | { type: 'CRASH' | 'RESTORE' | 'REWIND_FINISHED' }
+        | { type: 'PRIMARY_PROMOTED'; node: number };
+      const machine = setup<Record<string, never>, FailoverEvent>({}).createMachine({
+        context: {},
+        initial: 'healthy',
+        states: {
+          healthy: { on: { CRASH: 'promoting' } },
+          promoting: {
+            entry: ({ self }) => {
+              const old = s.primary;
               const next = s.replicas()[0];
               if (next === undefined) return;
-              w.fly('op', 'pg-' + next, {
-                kind: 'req',
-                color: COL.purple,
-                text: 'promote',
-                dur: 0.8,
-              });
-              w.after(900, () => {
-                s.primary = next;
-                s.draw();
-                w.flash('rw', 'pg-rw → pg-' + (next + 1), K.svc, { ms: 1600 });
+              s.down.add(old);
+              w.burst('pg-' + old, 'fail');
+              s.draw();
+              w.after(1500, () => w.flash('op', 'primaire injoignable', COL.pink, { ms: 1200 }));
+              w.after(2800, () => {
+                w.fly('op', 'pg-' + next, {
+                  kind: 'req',
+                  color: COL.purple,
+                  text: 'promote',
+                  dur: 0.8,
+                });
+                w.after(900, () => self.send({ type: 'PRIMARY_PROMOTED', node: next }));
               });
             },
-          ],
-        ]);
-      };
-      const heal = (): void => {
-        const old = [...s.down][0];
-        if (old === undefined) return;
-        if (old === s.primary) {
-          // la bascule n'a pas encore eu lieu : on la laisse finir
-          w.flash('op', 'bascule en cours…', COL.yellow, { ms: 1200 });
-          return;
-        }
-        s.down.clear();
-        s.note[old] = 'pg_rewind…';
-        s.draw();
-        w.after(1800, () => {
-          s.note[old] = null;
-          s.draw();
-          w.fly('pg-' + s.primary, 'pg-' + old, { kind: 'msg', color: WAL, text: 'WAL', dur: 0.6 });
-        });
-      };
+            on: {
+              RESTORE: {
+                actions: () => w.flash('op', 'bascule en cours…', COL.yellow, { ms: 1200 }),
+              },
+              PRIMARY_PROMOTED: {
+                target: 'degraded',
+                actions: ({ event }) => {
+                  s.primary = event.node;
+                  s.draw();
+                  w.flash('rw', 'pg-rw → pg-' + (event.node + 1), K.svc, { ms: 1600 });
+                },
+              },
+            },
+          },
+          degraded: { on: { RESTORE: 'rewinding' } },
+          rewinding: {
+            entry: ({ self }) => {
+              const old = [...s.down][0];
+              if (old === undefined) return;
+              s.down.clear();
+              s.note[old] = 'pg_rewind…';
+              s.draw();
+              w.after(1800, () => {
+                s.note[old] = null;
+                s.draw();
+                w.fly('pg-' + s.primary, 'pg-' + old, {
+                  kind: 'msg',
+                  color: WAL,
+                  text: 'WAL',
+                  dur: 0.6,
+                });
+                self.send({ type: 'REWIND_FINISHED' });
+              });
+            },
+            on: { REWIND_FINISHED: 'healthy' },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const crash = (): void => actor.send({ type: 'CRASH' });
       w.after(3500, crash);
       w.controls([
         { label: 'Arrêter le nœud du primaire', danger: true, fn: crash },
-        { label: 'Rétablir le nœud', fn: heal },
+        { label: 'Rétablir le nœud', fn: () => actor.send({ type: 'RESTORE' }) },
       ]);
       w.watch([
         ['p', 'Primaire', () => 'pg-' + (s.primary + 1)],
@@ -413,43 +437,75 @@ export default defineScene({
           then();
         });
       };
-      let running = false;
-      const upgrade = (): void => {
-        if (running) return;
-        running = true;
-        const [a, b] = [0, 1, 2].filter((i) => i !== s.primary);
-        const old = s.primary;
-        if (a === undefined || b === undefined) return;
-        w.flash('op', 'réplicas d’abord', COL.yellow, { ms: 1200 });
-        restart(a, () => {
-          restart(b, () => {
-            w.flash('op', 'switchover', COL.yellow, { ms: 1200 });
-            w.after(900, () => {
-              s.primary = a;
-              s.draw();
-              w.flash('rw', 'pg-rw → pg-' + (a + 1), K.svc, { ms: 1400 });
-              w.after(900, () => {
-                restart(old, () => {
-                  running = false;
-                  w.flash('op', 'Cluster en 17.6', COL.green, { ms: 1600 });
-                });
-              });
-            });
-          });
-        });
+      type UpgradeEvent = {
+        type: 'UPGRADE' | 'REPLICA_UPDATED' | 'PRIMARY_SWITCHED' | 'OLD_PRIMARY_UPDATED';
       };
-      w.after(2000, upgrade);
-      w.controls([
-        {
-          label: 'imageName 17.6',
-          fn: () => {
-            if (running) return;
-            s.version = ['17.5', '17.5', '17.5'];
-            s.draw();
-            upgrade();
+      const upgrade = setup<
+        { oldPrimary: number; newPrimary: number; otherReplica: number },
+        UpgradeEvent
+      >({});
+      const machine = upgrade.createMachine({
+        context: { oldPrimary: 0, newPrimary: 1, otherReplica: 2 },
+        initial: 'idle',
+        states: {
+          idle: {
+            on: {
+              UPGRADE: {
+                target: 'updatingFirstReplica',
+                actions: [
+                  upgrade.assign(() => ({
+                    oldPrimary: s.primary,
+                    newPrimary: s.primary === 0 ? 1 : 0,
+                    otherReplica: s.primary === 2 ? 1 : 2,
+                  })),
+                  () => {
+                    s.version = ['17.5', '17.5', '17.5'];
+                    s.draw();
+                    w.flash('op', 'réplicas d’abord', COL.yellow, { ms: 1200 });
+                  },
+                ],
+              },
+            },
+          },
+          updatingFirstReplica: {
+            entry: ({ context, self }) =>
+              restart(context.newPrimary, () => self.send({ type: 'REPLICA_UPDATED' })),
+            on: { REPLICA_UPDATED: 'updatingSecondReplica' },
+          },
+          updatingSecondReplica: {
+            entry: ({ context, self }) =>
+              restart(context.otherReplica, () => self.send({ type: 'REPLICA_UPDATED' })),
+            on: { REPLICA_UPDATED: 'switchingPrimary' },
+          },
+          switchingPrimary: {
+            entry: ({ context, self }) => {
+              w.flash('op', 'switchover', COL.yellow, { ms: 1200 });
+              w.after(900, () => {
+                s.primary = context.newPrimary;
+                s.draw();
+                w.flash('rw', 'pg-rw → pg-' + (context.newPrimary + 1), K.svc, { ms: 1400 });
+                w.after(900, () => self.send({ type: 'PRIMARY_SWITCHED' }));
+              });
+            },
+            on: { PRIMARY_SWITCHED: 'updatingOldPrimary' },
+          },
+          updatingOldPrimary: {
+            entry: ({ context, self }) =>
+              restart(context.oldPrimary, () => self.send({ type: 'OLD_PRIMARY_UPDATED' })),
+            on: {
+              OLD_PRIMARY_UPDATED: {
+                target: 'idle',
+                actions: () => w.flash('op', 'Cluster en 17.6', COL.green, { ms: 1600 }),
+              },
+            },
           },
         },
-      ]);
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const start = (): void => actor.send({ type: 'UPGRADE' });
+      w.after(2000, start);
+      w.controls([{ label: 'imageName 17.6', fn: start }]);
     },
   },
 });

@@ -3,6 +3,7 @@
  * Une fonction par étape de src/cours/06-garanties.md.
  */
 import { defineScene, type RichLine, type Seg } from '@en-mouvement/engine/types';
+import { assertEvent, createActor, setup } from 'xstate';
 import { COL, INK, KEYS } from '@en-mouvement/engine/iso';
 import { cycle, MUTED, ORANGE_D } from './lib/kit';
 import { BROKERS, L, partition, prefill } from './lib/partition';
@@ -558,9 +559,7 @@ export default defineScene({
         CompleteAbort: COL.red,
       };
       const st = {
-        tx: 0,
         epoch: 1,
-        next: null as Kind | null,
         state: 'Empty' as TxState,
         cur: null as number | null,
         alive: true,
@@ -879,99 +878,175 @@ export default defineScene({
           },
         );
       };
-      const txRun = (): void => {
-        const n = ++st.tx,
-          kind: Kind = st.next ?? (n % 3 === 0 ? 'abort' : 'commit');
-        st.next = null;
-        st.cur = n;
-        status.set(n, 'open');
-        st.alive = true;
-        prodShow(0, n, kind);
-        w.fly('prod', 'coord', {
-          kind: 'req',
-          color: '#fff',
-          text: 'begin',
-          dur: 0.7,
-          onArrive: () => {
-            st.state = 'Ongoing';
-            coordShow();
-            w.pulse('coord');
-            w.after(500, () => {
-              write(n, 'o0', 1, kind, () => {
-                if (kind === 'crash') {
-                  w.after(700, () => {
-                    crash(n);
-                  });
-                  return;
-                }
-                w.after(900, () => {
-                  write(n, 'o1', 2, kind, () => {
-                    w.after(1300, () => {
-                      prodShow(3, n, kind);
-                      w.fly('prod', 'coord', {
-                        kind: 'req',
-                        color: kind === 'abort' ? COL.pink : COL.green,
-                        text: kind === 'abort' ? 'abort' : 'commit',
-                        dur: 0.7,
-                        onArrive: () => {
-                          finish(n, LOGS, kind !== 'abort', () => {
-                            w.after(900, txRun);
-                          });
-                        },
-                      });
-                    });
-                  });
-                });
-              });
-            });
+      type TransactionEvent =
+        | { type: 'CHOOSE_NEXT'; kind: Kind }
+        | {
+            type:
+              | 'START'
+              | 'BEGUN'
+              | 'COMMAND_WRITTEN'
+              | 'PAYMENT_WRITTEN'
+              | 'END_RECEIVED'
+              | 'RECOVERED'
+              | 'FINISHED';
+          };
+      const tx = setup<{ number: number; next: Kind | null; kind: Kind }, TransactionEvent>({});
+      const machine = tx.createMachine({
+        context: { number: 0, next: null, kind: 'commit' },
+        initial: 'waiting',
+        on: {
+          CHOOSE_NEXT: {
+            actions: tx.assign({
+              next: ({ event }) => {
+                assertEvent(event, 'CHOOSE_NEXT');
+                return event.kind;
+              },
+            }),
           },
-        });
-      };
-      const crash = (n: number): void => {
-        st.alive = false;
-        prodShow(-1, n, 'crash');
-        w.set('prod', { down: true });
-        w.burst('prod', 'fail');
-        w.flash('o0', 'commande écrite, paiement jamais envoyé', COL.pink, { ms: 2600 });
-        w.after(2600, () => {
-          st.alive = true;
-          w.set('prod', { down: false });
-          w.set('pc', {
-            lines: [
-              [['redémarrage', MUTED, true]],
-              [['▶ initTransactions()', INK, true]],
-              [['  même transactional.id', MUTED]],
-              [['  → epoch +1', MUTED]],
-            ],
-          });
-          w.fly('prod', 'coord', {
-            kind: 'req',
-            color: '#fff',
-            text: 'init',
-            dur: 0.7,
-            onArrive: () => {
-              st.epoch++;
+        },
+        states: {
+          waiting: {
+            on: {
+              START: {
+                target: 'starting',
+                actions: tx.assign(({ context }) => {
+                  const number = context.number + 1;
+                  return {
+                    number,
+                    kind: context.next ?? (number % 3 === 0 ? 'abort' : 'commit'),
+                    next: null,
+                  };
+                }),
+              },
+            },
+          },
+          starting: {
+            entry: ({ context, self }) => {
+              const { number, kind } = context;
+              st.cur = number;
+              status.set(number, 'open');
+              st.alive = true;
+              prodShow(0, number, kind);
+              w.fly('prod', 'coord', {
+                kind: 'req',
+                color: '#fff',
+                text: 'begin',
+                dur: 0.7,
+                onArrive: () => self.send({ type: 'BEGUN' }),
+              });
+            },
+            on: { BEGUN: 'writingCommand' },
+          },
+          writingCommand: {
+            entry: ({ context, self }) => {
+              st.state = 'Ongoing';
               coordShow();
               w.pulse('coord');
-              w.flash(
-                'coord',
-                `epoch ${st.epoch} : la transaction #${n} abandonnée est annulée`,
-                COL.pink,
-                { ms: 2400 },
+              w.after(500, () =>
+                write(context.number, 'o0', 1, context.kind, () =>
+                  self.send({ type: 'COMMAND_WRITTEN' }),
+                ),
               );
-              w.after(900, () => {
-                finish(n, ['o0'], false, () => {
-                  w.after(900, txRun);
+            },
+            on: {
+              COMMAND_WRITTEN: [
+                { guard: ({ context }) => context.kind === 'crash', target: 'recovering' },
+                { target: 'writingPayment' },
+              ],
+            },
+          },
+          writingPayment: {
+            entry: ({ context, self }) => {
+              w.after(900, () =>
+                write(context.number, 'o1', 2, context.kind, () =>
+                  self.send({ type: 'PAYMENT_WRITTEN' }),
+                ),
+              );
+            },
+            on: { PAYMENT_WRITTEN: 'sendingOutcome' },
+          },
+          sendingOutcome: {
+            entry: ({ context, self }) => {
+              w.after(1300, () => {
+                prodShow(3, context.number, context.kind);
+                const abort = context.kind === 'abort';
+                w.fly('prod', 'coord', {
+                  kind: 'req',
+                  color: abort ? COL.pink : COL.green,
+                  text: abort ? 'abort' : 'commit',
+                  dur: 0.7,
+                  onArrive: () => self.send({ type: 'END_RECEIVED' }),
                 });
               });
             },
-          });
-        });
-      };
+            on: { END_RECEIVED: 'finishing' },
+          },
+          recovering: {
+            entry: ({ context, self }) => {
+              const n = context.number;
+              w.after(700, () => {
+                st.alive = false;
+                prodShow(-1, n, 'crash');
+                w.set('prod', { down: true });
+                w.burst('prod', 'fail');
+                w.flash('o0', 'commande écrite, paiement jamais envoyé', COL.pink, { ms: 2600 });
+                w.after(2600, () => {
+                  st.alive = true;
+                  w.set('prod', { down: false });
+                  w.set('pc', {
+                    lines: [
+                      [['redémarrage', MUTED, true]],
+                      [['▶ initTransactions()', INK, true]],
+                      [['  même transactional.id', MUTED]],
+                      [['  → epoch +1', MUTED]],
+                    ],
+                  });
+                  w.fly('prod', 'coord', {
+                    kind: 'req',
+                    color: '#fff',
+                    text: 'init',
+                    dur: 0.7,
+                    onArrive: () => self.send({ type: 'RECOVERED' }),
+                  });
+                });
+              });
+            },
+            on: {
+              RECOVERED: {
+                target: 'finishing',
+                actions: ({ context }) => {
+                  st.epoch++;
+                  coordShow();
+                  w.pulse('coord');
+                  w.flash(
+                    'coord',
+                    `epoch ${st.epoch} : la transaction #${context.number} abandonnée est annulée`,
+                    COL.pink,
+                    { ms: 2400 },
+                  );
+                },
+              },
+            },
+          },
+          finishing: {
+            entry: ({ context, self }) => {
+              const done = (): void => {
+                w.after(900, () => self.send({ type: 'FINISHED' }));
+              };
+              if (context.kind === 'crash') {
+                w.after(900, () => finish(context.number, ['o0'], false, done));
+              } else finish(context.number, LOGS, context.kind === 'commit', done);
+            },
+            on: { FINISHED: { target: 'waiting', actions: tx.raise({ type: 'START' }) } },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
       prodShow(-1, 0);
       coordShow();
       consShow();
-      w.after(700, txRun);
+      w.after(700, () => actor.send({ type: 'START' }));
       w.every(
         450,
         () => {
@@ -995,25 +1070,19 @@ export default defineScene({
       w.controls([
         {
           label: 'Prochaine : commit',
-          on: () => st.next === 'commit',
-          fn: () => {
-            st.next = 'commit';
-          },
+          on: () => actor.getSnapshot().context.next === 'commit',
+          fn: () => actor.send({ type: 'CHOOSE_NEXT', kind: 'commit' }),
         },
         {
           label: 'Prochaine : abort',
-          on: () => st.next === 'abort',
-          fn: () => {
-            st.next = 'abort';
-          },
+          on: () => actor.getSnapshot().context.next === 'abort',
+          fn: () => actor.send({ type: 'CHOOSE_NEXT', kind: 'abort' }),
         },
         {
           label: 'Plantage du producer',
           danger: true,
-          on: () => st.next === 'crash',
-          fn: () => {
-            st.next = 'crash';
-          },
+          on: () => actor.getSnapshot().context.next === 'crash',
+          fn: () => actor.send({ type: 'CHOOSE_NEXT', kind: 'crash' }),
         },
       ]);
     },

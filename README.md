@@ -41,6 +41,8 @@ change: + kube-apiserver | ~ Les machines deviennent des nœuds
 
 La scène `formations/<formation>/scenes/<scene>.ts` exporte `defineScene({ steps: { <id>(w) { … } } })` : une fonction par étape.
 
+Dans les étapes qui utilisent XState, les boutons et les animations envoient des événements nommés. `World.after()` garde les délais synchronisés avec la pause et la vitesse, et `World.onReset()` arrête l’acteur quand l’étape est rejouée ou quittée. Les tests de transition se lancent avec `node --test 'formations/**/*.test.ts'`.
+
 ## Ajouter une formation
 
 1. Créer `formations/<slug>/` avec `formation.ts` (`defineFormation` : titre, logo, accroche), `contenu.ts` (copie de celui d'une autre formation), `cours/` et `scenes/`.

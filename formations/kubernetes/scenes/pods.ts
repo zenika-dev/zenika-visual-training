@@ -5,7 +5,9 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { RichLine } from '@en-mouvement/engine/types';
+import { createActor } from 'xstate';
 import { board, card, comp, cyl, K, manifest, MUTED, pad, pod, script, wire } from './lib/board';
+import { initMachine } from './pods/init-machine';
 
 const POD_YAML = `
 apiVersion: v1
@@ -162,15 +164,13 @@ export default defineScene({
 
     init(w) {
       const b = board(w);
-      let dbUp = true;
-      let stage = 0; // 0 : attend-db, 1 : migrations, 2 : app démarrée
-      const status = (): RichLine[] => [
-        [
-          ['web   ', '#1d1b18', true],
-          [stage < 2 ? `Init:${stage}/2` : 'Running', stage < 2 ? MUTED : COL.greenD, true],
-        ],
-      ];
-      const draw = (): void => {
+      const draw = (stage: number, dbUp: boolean): void => {
+        const status: RichLine[] = [
+          [
+            ['web   ', '#1d1b18', true],
+            [stage < 2 ? `Init:${stage}/2` : 'Running', stage < 2 ? MUTED : COL.greenD, true],
+          ],
+        ];
         b.put(
           pad('pod', -4, -2, 13.5, 4.6, 'pod web', { color: '#fff3e2' }),
           comp('i1', -3.2, -1.2, stage > 0 ? COL.green : COL.yellow, '1 · attend-db', {
@@ -183,54 +183,63 @@ export default defineScene({
           }),
           comp('app', 4.6, -1.2, K.pod, 'app', { dim: stage < 2 }),
           cyl('db', 2, -8, { name: 'db', down: !dbUp, color: COL.blue }),
-          card('st', 10, 3, 'kubectl get pod web', status(), { w: 200 }),
+          card('st', 10, 3, 'kubectl get pod web', status, { w: 200 }),
         )
           .wire(wire('i1', 'db', { cut: !dbUp }))
           .draw();
       };
-      draw();
-      b.draw(true);
-      const tick = (): void => {
-        if (stage === 0) {
-          w.fly('i1', 'db', {
-            kind: 'req',
-            color: K.probe,
-            text: 'nc -z db 5432',
-            dur: 0.7,
-            ...(dbUp ? {} : { failAt: 0.7 }),
-            onArrive: () => {
-              stage = 1;
-              w.burst('i1', 'ok', COL.green);
-              draw();
+      const actor = createActor(
+        initMachine.provide({
+          actions: {
+            probeDatabase: ({ context, self }) => {
+              const { attempt, dbAvailable } = context;
+              w.fly('i1', 'db', {
+                kind: 'req',
+                color: K.probe,
+                text: 'nc -z db 5432',
+                dur: 0.7,
+                ...(dbAvailable ? {} : { failAt: 0.7 }),
+                onArrive: () => self.send({ type: 'PROBE_SUCCEEDED', attempt }),
+                onFail: () => self.send({ type: 'PROBE_FAILED', attempt }),
+                onDrop: () => self.send({ type: 'PROBE_FAILED', attempt }),
+              });
             },
-          });
-        } else if (stage === 1) {
-          w.pulse('i2');
-          w.flash('i2', 'migrations…', '#fff', { ms: 900 });
-          w.after(1200, () => {
-            stage = 2;
-            w.burst('app', 'ok', COL.green);
-            draw();
-          });
-        }
+            runMigrations: ({ context, self }) => {
+              const { attempt } = context;
+              w.pulse('i2');
+              w.flash('i2', 'migrations…', '#fff', { ms: 900 });
+              w.after(1200, () => self.send({ type: 'MIGRATIONS_FINISHED', attempt }));
+            },
+            markDatabaseReady: () => w.burst('i1', 'ok', COL.green),
+            markApplicationReady: () => w.burst('app', 'ok', COL.green),
+          },
+        }),
+      );
+      const stage = (): number => {
+        const state = actor.getSnapshot();
+        if (state.matches('running')) return 2;
+        return state.matches('readyToMigrate') || state.matches('migrating') ? 1 : 0;
       };
-      w.every(1700, tick, 600);
+      actor.subscribe(({ context }) => draw(stage(), context.dbAvailable));
+      actor.start();
+      w.onReset(() => actor.stop());
+      b.draw(true);
+      w.every(1700, () => actor.send({ type: 'TICK' }), 600);
       w.controls([
         {
           label: 'Base disponible',
-          on: () => dbUp,
-          fn: () => {
-            dbUp = !dbUp;
-            if (!dbUp) stage = 0;
-            draw();
-          },
+          on: () => actor.getSnapshot().context.dbAvailable,
+          fn: () => actor.send({ type: 'TOGGLE_DATABASE' }),
         },
       ]);
       w.watch([
         [
           'etat',
           'État du pod',
-          () => (stage < 2 ? [`Init:${stage}/2`, 'warn'] : ['Running', 'good']),
+          () => {
+            const currentStage = stage();
+            return currentStage < 2 ? [`Init:${currentStage}/2`, 'warn'] : ['Running', 'good'];
+          },
         ],
       ]);
     },

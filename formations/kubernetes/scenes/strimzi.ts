@@ -5,6 +5,8 @@
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { World } from '@en-mouvement/engine/world';
+import { createActor, setup } from 'xstate';
+import { rebalanceMachine } from './strimzi/rebalance-machine';
 import {
   block,
   board,
@@ -278,81 +280,113 @@ export default defineScene({
         },
         400,
       );
-      let busy = false;
-      const roll = (): void => {
-        if (busy) return;
-        busy = true;
-        const order = [1, 2, 0]; // le contrôleur actif en dernier
-        const next = (j: number): void => {
-          const br = order[j];
-          if (br === undefined) {
-            busy = false;
-            w.flash('op', 'rolling terminé', COL.green, { ms: 1400 });
-            return;
-          }
-          script(w, [
-            [
-              0,
-              () => {
-                k.note[br] = 'vérifie les ISR';
-                k.draw();
-                w.fly('op', 'br-' + br, { kind: 'req', color: OP, dur: 0.6 });
-              },
-            ],
-            [
-              1100,
-              () => {
-                k.note[br] = 'redémarre';
-                k.down.add(br);
-                k.draw();
-              },
-            ],
-            [
-              2000,
-              () => {
-                k.down.delete(br);
-                k.note[br] = 'rattrape';
-                k.draw();
-              },
-            ],
-            [
-              1200,
-              () => {
-                k.note[br] = null;
-                k.draw();
-                next(j + 1);
-              },
-            ],
-          ]);
-        };
-        next(0);
+      type RollEvent = {
+        type:
+          | 'ROLL'
+          | 'STOP_TWO_BROKERS'
+          | 'ISR_CHECKED'
+          | 'BROKER_RESTARTED'
+          | 'BROKER_CAUGHT_UP'
+          | 'BROKERS_RECOVERED';
       };
-      const brutal = (): void => {
-        if (busy) return;
-        busy = true;
-        k.down.add(0);
-        k.down.add(1);
-        w.burst('br-0', 'fail');
-        w.burst('br-1', 'fail');
-        k.draw();
-        w.after(4000, () => {
-          k.down.clear();
-          k.draw();
-          busy = false;
-        });
-      };
-      w.after(2500, roll);
+      const roll = setup<{ index: number }, RollEvent>({});
+      const order = [1, 2, 0]; // le contrôleur actif en dernier
+      const broker = (index: number): number => order[index] ?? 0;
+      const machine = roll.createMachine({
+        context: { index: 0 },
+        initial: 'idle',
+        states: {
+          idle: {
+            on: {
+              ROLL: { target: 'checkingIsr', actions: roll.assign({ index: 0 }) },
+              STOP_TWO_BROKERS: 'simultaneousOutage',
+            },
+          },
+          checkingIsr: {
+            entry: ({ context, self }) => {
+              const br = broker(context.index);
+              k.note[br] = 'vérifie les ISR';
+              k.draw();
+              w.fly('op', 'br-' + br, { kind: 'req', color: OP, dur: 0.6 });
+              w.after(1100, () => self.send({ type: 'ISR_CHECKED' }));
+            },
+            on: { ISR_CHECKED: 'restarting' },
+          },
+          restarting: {
+            entry: ({ context, self }) => {
+              const br = broker(context.index);
+              k.note[br] = 'redémarre';
+              k.down.add(br);
+              k.draw();
+              w.after(2000, () => self.send({ type: 'BROKER_RESTARTED' }));
+            },
+            on: { BROKER_RESTARTED: 'catchingUp' },
+          },
+          catchingUp: {
+            entry: ({ context, self }) => {
+              const br = broker(context.index);
+              k.down.delete(br);
+              k.note[br] = 'rattrape';
+              k.draw();
+              w.after(1200, () => self.send({ type: 'BROKER_CAUGHT_UP' }));
+            },
+            exit: ({ context }) => {
+              k.note[broker(context.index)] = null;
+              k.draw();
+            },
+            on: {
+              BROKER_CAUGHT_UP: [
+                {
+                  guard: ({ context }) => context.index < order.length - 1,
+                  target: 'checkingIsr',
+                  actions: roll.assign({ index: ({ context }) => context.index + 1 }),
+                },
+                {
+                  target: 'idle',
+                  actions: () => w.flash('op', 'rolling terminé', COL.green, { ms: 1400 }),
+                },
+              ],
+            },
+          },
+          simultaneousOutage: {
+            entry: ({ self }) => {
+              k.down.add(0);
+              k.down.add(1);
+              w.burst('br-0', 'fail');
+              w.burst('br-1', 'fail');
+              k.draw();
+              w.after(4000, () => self.send({ type: 'BROKERS_RECOVERED' }));
+            },
+            on: {
+              BROKERS_RECOVERED: {
+                target: 'idle',
+                actions: () => {
+                  k.down.clear();
+                  k.draw();
+                },
+              },
+            },
+          },
+        },
+      });
+      const actor = createActor(machine).start();
+      w.onReset(() => actor.stop());
+      const startRoll = (): void => actor.send({ type: 'ROLL' });
+      w.after(2500, startRoll);
       w.controls([
-        { label: 'Changer la configuration', fn: roll },
-        { label: 'kubectl delete de 2 brokers', danger: true, fn: brutal },
+        { label: 'Changer la configuration', fn: startRoll },
+        {
+          label: 'kubectl delete de 2 brokers',
+          danger: true,
+          fn: () => actor.send({ type: 'STOP_TWO_BROKERS' }),
+        },
       ]);
       w.watch([['ko', 'Écritures refusées', () => [ko, ko ? 'bad' : 'good']]]);
     },
 
     'cruise-control'(w) {
       const k = kafka(w, 3, 4);
-      let proposal = false;
-      const draw = (): void => {
+      const draw = (state: string): void => {
         k.b.put(
           comp('cc', -12, -10, OP, 'Cruise Control', { fs: 8.5 }),
           card(
@@ -360,82 +394,107 @@ export default defineScene({
             -22,
             -2,
             'KafkaRebalance ajout-broker-4',
-            k.brokers < 4
-              ? [[['en attente d’un broker 4', MUTED]]]
-              : proposal
-                ? [
-                    [
-                      ['état : ', MUTED],
-                      ['ProposalReady', COL.greenD, true],
-                    ],
-                    '4 réplicas à déplacer',
-                    [['annotate rebalance=approve', MUTED]],
-                  ]
-                : [[['état : ', MUTED], 'calcul…']],
+            state === 'proposalReady'
+              ? [
+                  [
+                    ['état : ', MUTED],
+                    ['ProposalReady', COL.greenD, true],
+                  ],
+                  '4 réplicas à déplacer',
+                  [['annotate rebalance=approve', MUTED]],
+                ]
+              : [
+                  [
+                    state === 'waitingForBroker'
+                      ? 'en attente d’un broker 4'
+                      : state === 'calculating'
+                        ? 'calcul…'
+                        : state === 'movingReplicas'
+                          ? 'réplicas en cours de déplacement…'
+                          : 'Ready',
+                  ],
+                ],
             { w: 230 },
           ),
         );
         k.draw();
       };
-      draw();
+      const actor = createActor(
+        rebalanceMachine.provide({
+          actions: {
+            calculateProposal: ({ context, self }) => {
+              const { run } = context;
+              k.brokers = 4;
+              k.note[3] = 'vide';
+              k.draw();
+              w.burst('br-3', 'ok');
+              w.after(1500, () => {
+                if (self.getSnapshot().context.run !== run) return;
+                w.fly('cc', 'br-0', { kind: 'req', color: OP, text: 'métriques', dur: 0.6 });
+                w.after(900, () => self.send({ type: 'PROPOSAL_READY', run }));
+              });
+            },
+            moveReplicas: ({ context, self }) => {
+              const { run } = context;
+              k.note[3] = null;
+              const moves = [0, 1, 2]
+                .map((br) =>
+                  k.parts.find(
+                    (p) => p.broker === br && !k.parts.some((q) => q.p === p.p && q.broker === 3),
+                  ),
+                )
+                .filter((p) => p !== undefined);
+              moves.push(
+                ...k.parts.filter((p) => p.broker === 0 && !moves.includes(p)).slice(0, 1),
+              );
+              let remaining = moves.length;
+              const complete = (): void => self.send({ type: 'MOVES_FINISHED', run });
+              if (remaining === 0) complete();
+              moves.forEach((p, i) => {
+                w.after(i * 700, () => {
+                  if (self.getSnapshot().context.run !== run) return;
+                  const finishMove = (): void => {
+                    remaining--;
+                    if (remaining === 0) complete();
+                  };
+                  w.fly(p.id, 'br-3', {
+                    kind: 'msg',
+                    color: tint(p.p),
+                    dur: 0.9,
+                    onArrive: () => {
+                      if (self.getSnapshot().context.run !== run) return;
+                      p.broker = 3;
+                      k.draw();
+                      finishMove();
+                    },
+                    onDrop: finishMove,
+                  });
+                });
+              });
+            },
+            resetBrokers: () => {
+              const fresh = kafka(w, 3, 4);
+              k.parts = fresh.parts;
+              k.brokers = 3;
+              k.note = [];
+            },
+          },
+        }),
+      );
+      actor.subscribe(({ value }) => draw(value));
+      actor.start();
+      w.onReset(() => actor.stop());
       k.b.draw(true);
       const counts = (): number[] =>
         [0, 1, 2, 3].map((br) => k.parts.filter((p) => p.broker === br).length);
-      const add = (): void => {
-        if (k.brokers === 4) return;
-        k.brokers = 4;
-        k.note[3] = 'vide';
-        draw();
-        w.burst('br-3', 'ok');
-        w.after(1500, () => {
-          w.fly('cc', 'br-0', { kind: 'req', color: OP, text: 'métriques', dur: 0.6 });
-          w.after(900, () => {
-            proposal = true;
-            draw();
-          });
-        });
-      };
-      const approve = (): void => {
-        if (!proposal) return;
-        proposal = false;
-        k.note[3] = null;
-        const moves = [0, 1, 2]
-          .map((br) =>
-            k.parts.find(
-              (p) => p.broker === br && !k.parts.some((q) => q.p === p.p && q.broker === 3),
-            ),
-          )
-          .filter((p) => p !== undefined);
-        moves.push(...k.parts.filter((p) => p.broker === 0 && !moves.includes(p)).slice(0, 1));
-        moves.forEach((p, i) => {
-          w.after(i * 700, () => {
-            w.fly(p.id, 'br-3', {
-              kind: 'msg',
-              color: tint(p.p),
-              dur: 0.9,
-              onArrive: () => {
-                p.broker = 3;
-                draw();
-              },
-            });
-          });
-        });
-      };
-      w.after(1500, add);
+      const add = (): void => actor.send({ type: 'ADD_BROKER' });
+      w.after(1500, () => {
+        if (actor.getSnapshot().context.run === 0) add();
+      });
       w.controls([
         { label: 'Ajouter un broker', fn: add },
-        { label: 'Approuver le plan', fn: approve },
-        {
-          label: 'Rejouer',
-          fn: () => {
-            const fresh = kafka(w, 3, 4);
-            k.parts = fresh.parts;
-            k.brokers = 3;
-            k.note = [];
-            proposal = false;
-            draw();
-          },
-        },
+        { label: 'Approuver le plan', fn: () => actor.send({ type: 'APPROVE' }) },
+        { label: 'Rejouer', fn: () => actor.send({ type: 'REPLAY' }) },
       ]);
       w.watch([['r', 'Réplicas par broker', () => counts().slice(0, k.brokers).join(' · ')]]);
     },
