@@ -4,7 +4,7 @@
  */
 import { COL } from '@en-mouvement/engine/iso';
 import { defineScene, type RichLine } from '@en-mouvement/engine/types';
-import { board, card, comp, K, MUTED, pad, pod, script, wire } from './lib/board';
+import { board, card, comp, K, MUTED, pad, pod, script, wire, WORKLOAD } from './lib/board';
 
 /** Jauge texte : ███░░ 3/5. */
 const gauge = (used: number, total: number, n = 12): string => {
@@ -55,22 +55,29 @@ export default defineScene({
       b.put(comp('sched', -2, -8, COL.purple, 'scheduler'));
       draw();
       b.draw(true);
-      const queue: { name: string; cpu: number }[] = [
-        { name: 'api', cpu: 1 },
-        { name: 'web', cpu: 1 },
-        { name: 'worker', cpu: 1 },
-        { name: 'cache', cpu: 1 },
-        { name: 'gros', cpu: 3 },
+      const queue = [
+        { name: 'api', cpu: 1, color: WORKLOAD.api.color },
+        { name: 'web', cpu: 1, color: WORKLOAD.web.color },
+        { name: 'worker', cpu: 1, color: WORKLOAD.worker.color },
+        { name: 'cache', cpu: 1, color: WORKLOAD.cache.color },
+        { name: 'gros', cpu: 3, color: K.pod },
       ];
+      w.legend([
+        [WORKLOAD.api.color, 'API'],
+        [WORKLOAD.web.color, 'Web'],
+        [WORKLOAD.worker.color, 'Worker'],
+        [WORKLOAD.cache.color, 'Cache'],
+        [K.pod, 'Pod générique'],
+        [COL.purple, 'Scheduler'],
+      ]);
       queue.forEach((p, i) => {
         w.after(800 + i * 1500, () => {
           const n = nodes.filter((x) => 4 - x.used >= p.cpu).sort((a, c) => a.used - c.used)[0];
           const size = 0.7 + p.cpu * 0.3;
           if (!n) {
             b.put(
-              pod('p-' + p.name, -1.5, -4.5, K.pod, {
-                w: size,
-                d: size,
+              pod('p-' + p.name, -1.5, -4.5, p.color, {
+                scale: size,
                 label: `${p.name} · ${p.cpu} CPU`,
                 badge: 'Pending',
                 badgeFill: COL.pink,
@@ -85,9 +92,8 @@ export default defineScene({
           n.used += p.cpu;
           w.pulse('sched');
           b.put(
-            pod('p-' + p.name, n.x + 0.8 + (k % 2) * 3, -0.2 + Math.floor(k / 2) * 2.2, K.pod, {
-              w: size,
-              d: size,
+            pod('p-' + p.name, n.x + 0.8 + (k % 2) * 3, -0.2 + Math.floor(k / 2) * 2.2, p.color, {
+              scale: size,
               label: `${p.name} · ${p.cpu}`,
             }),
           );
@@ -268,9 +274,7 @@ export default defineScene({
             label: r.id,
             badge: r.q,
             badgeFill: QOS_FILL[r.q],
-            w: 1.4,
-            d: 1.4,
-            h: 1,
+            scale: 1.4,
           }),
           card(
             'y-' + r.id,

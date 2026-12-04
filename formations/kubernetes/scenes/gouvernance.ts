@@ -130,15 +130,14 @@ export default defineScene({
       const draw = (): void => {
         b.put(
           pad('ns', -6, -6, 15, 12, 'namespace boutique', { color: deny ? '#fde8ec' : '#f7f6f9' }),
-          pod('front', -4, -4, K.v1, { label: 'front', w: 1.3, d: 1.3 }),
+          pod('front', -4, -4, K.v1, { label: 'front', scale: 1.25 }),
           pod('back', 3, -1, K.v2, {
             label: 'back',
-            w: 1.3,
-            d: 1.3,
+            scale: 1.25,
             badge: deny ? (allow ? 'depuis front' : 'deny all') : null,
             badgeFill: allow ? COL.green : COL.pink,
           }),
-          pod('db', 6, 3, K.v3, { label: 'db', w: 1.3, d: 1.3 }),
+          pod('db', 6, 3, K.v3, { label: 'db', scale: 1.25 }),
           pod('intrus', -13, 2, '#d9d2c3', { label: "pod d'un autre ns", w: 1.3, d: 1.3 }),
           card(
             'np',

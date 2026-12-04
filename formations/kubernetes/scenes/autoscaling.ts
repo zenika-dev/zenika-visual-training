@@ -291,6 +291,7 @@ export default defineScene({
           b.put(
             pod(p, -12 + i * 1.3, -3, K.v1, {
               dim: true,
+              workload: 'web',
               badge: i === 0 ? 'Pending' : null,
               badgeFill: COL.pink,
             }),

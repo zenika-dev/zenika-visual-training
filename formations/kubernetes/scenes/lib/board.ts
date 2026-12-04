@@ -8,6 +8,7 @@
 import { COL, KEYS } from '@en-mouvement/engine/iso';
 import type { Loop, World } from '@en-mouvement/engine/world';
 import type {
+  BlockShape,
   BlockSpec,
   CardSpec,
   CylSpec,
@@ -111,14 +112,78 @@ export const block = (id: string, x: number, y: number, o: Opt<BlockSpec> = {}):
   const icon = o.icon ?? (o.name ? guessIcon(o.name) : undefined);
   return { id, type: 'block', x, y, ...(icon ? { icon } : {}), ...o };
 };
-/** Un pod : petit cube. */
+/** Silhouettes des workloads, à l'échelle d'un emplacement de pod. */
+export const WORKLOAD = {
+  web: { icon: 'app', w: 1.28, d: 0.9, h: 0.65, color: K.v1 },
+  api: { shape: 'hexagon', icon: 'code', w: 0.95, d: 0.95, h: 1.25, color: K.v2 },
+  worker: { shape: 'octagon', icon: 'gear', w: 1.05, d: 1.24, h: 1, color: COL.gold },
+  cache: { shape: 'capsule', icon: 'memory', w: 1.28, d: 1.05, h: 0.45, color: COL.purple },
+  db: { shape: 'cylinder', icon: 'database', w: 1.18, d: 1.18, h: 0.95, color: K.v3 },
+  app: { icon: 'box', w: 1.16, d: 1, h: 0.85, color: K.pod },
+  proxy: { icon: 'route', w: 0.95, d: 1.24, h: 0.7, color: COL.purple },
+  logs: { icon: 'send', w: 1.1, d: 0.95, h: 0.95, color: COL.purple },
+  wait: { icon: 'hourglass', w: 0.9, d: 0.9, h: 1.15, color: COL.yellow },
+  migration: { icon: 'layers', w: 1.24, d: 1, h: 0.65, color: COL.yellow },
+  broker: { icon: 'queue', w: 1.12, d: 1.12, h: 1.1, color: COL.blue },
+  dns: { icon: 'globe', w: 1, d: 1, h: 0.9, color: COL.green },
+} as const satisfies Record<
+  string,
+  { icon: IconName; w: number; d: number; h: number; color: string; shape?: BlockShape }
+>;
+
+type Workload = keyof typeof WORKLOAD;
+
+const WORKLOAD_NAMES: readonly (readonly [RegExp, Workload])[] = [
+  [/\b(?:log-shipper|fluent-bit)\b/, 'logs'],
+  [/\b(?:attend-db|wait-for)\b/, 'wait'],
+  [/\bmigrations?\b/, 'migration'],
+  [/\b(?:proxy|envoy)\b/, 'proxy'],
+  [/\b(?:dns|coredns)\b/, 'dns'],
+  [/\b(?:web|front|frontend|nginx|shop|boutique)\b/, 'web'],
+  [/\b(?:api|back|backend)\b/, 'api'],
+  [/\b(?:worker|consumer|consommateur|batch|import|backup|job)\b/, 'worker'],
+  [/\b(?:cache|redis|memcached)\b/, 'cache'],
+  [/\b(?:db|pg|postgres|postgresql|mysql)\b/, 'db'],
+  [/\b(?:broker|kafka)\b/, 'broker'],
+  [/\b(?:app|application)\b/, 'app'],
+];
+function workloadOf(name: string | null | undefined): Workload | undefined {
+  const normalized = name?.toLowerCase();
+  return normalized ? WORKLOAD_NAMES.find(([pattern]) => pattern.test(normalized))?.[1] : undefined;
+}
+
+type PodOptions = Opt<BlockSpec> & { workload?: Workload; scale?: number };
+
+/** Un pod garde le pictogramme de son workload, même quand sa couleur code une version ou un état. */
 export const pod = (
   id: string,
   x: number,
   y: number,
   color: string,
-  o: Opt<BlockSpec> = {},
-): BlockSpec => block(id, x, y, { w: 1, d: 1, h: 0.85, color, ...o });
+  { workload, scale = 1, ...options }: PodOptions = {},
+): BlockSpec => {
+  const role = workload ?? workloadOf(options.name) ?? workloadOf(options.label) ?? workloadOf(id);
+  const look = role ? WORKLOAD[role] : { w: 1, d: 1, h: 0.85 };
+  return block(id, x, y, {
+    w: look.w * scale,
+    d: look.d * scale,
+    h: look.h * scale,
+    ...('shape' in look ? { shape: look.shape } : {}),
+    ...(role ? { icon: WORKLOAD[role].icon, iconFill: WORKLOAD[role].color } : {}),
+    color,
+    ...options,
+  });
+};
+
+/** Un conteneur visible à l'intérieur d'un pod, avec une plaque pour son nom. */
+export const container = (
+  id: string,
+  x: number,
+  y: number,
+  color: string,
+  name: string,
+  options: PodOptions = {},
+): BlockSpec => pod(id, x, y, color, { name, scale: 1.8, ...options });
 
 /** Un composant (contrôleur, Service, client…) : bloc plat et large, avec pictogramme et nom. */
 export const comp = (
@@ -394,8 +459,10 @@ export function fleet(nodes: NodeLayout[]): Fleet {
         const n = nodes.find((x) => x.id === p.node);
         if (!n) continue;
         const at = slotAt(n, p.slot);
+        const workload = workloadOf(p.tag) ?? workloadOf(p.name);
         out.push(
           pod(p.id, at.x, at.y, p.color, {
+            ...(workload ? { workload } : {}),
             badge: p.badge ?? null,
             badgeFill: p.badgeFill ?? '#fff',
             down: p.down ?? false,

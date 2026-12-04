@@ -57,6 +57,7 @@ function queue(
         if (i < q.consumers)
           b.put(
             pod(id, 0 + (i % 4) * 2, -3 + Math.floor(i / 4) * 2.4 + (i % 4) * 0.4, K.v2, {
+              workload: 'worker',
               label: i < 6 ? 'p' + i : 'inactif',
               dim: i >= 6,
               badge: o.scaler ? null : '15 % CPU',
@@ -250,6 +251,7 @@ export default defineScene({
               -3 + Math.floor(i / 4) * 2.6,
               pct >= 100 ? '#d9d2c3' : K.v2,
               {
+                workload: 'worker',
                 label: id,
                 badge: pct >= 100 ? 'Completed' : `${pct} %`,
                 badgeFill: pct >= 100 ? COL.green : COL.yellow,

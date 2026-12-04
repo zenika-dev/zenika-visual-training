@@ -6,7 +6,21 @@ import { COL } from '@en-mouvement/engine/iso';
 import { defineScene } from '@en-mouvement/engine/types';
 import type { RichLine } from '@en-mouvement/engine/types';
 import { createActor } from 'xstate';
-import { board, card, comp, cyl, K, manifest, MUTED, pad, pod, script, wire } from './lib/board';
+import {
+  board,
+  card,
+  comp,
+  container,
+  cyl,
+  K,
+  manifest,
+  MUTED,
+  pad,
+  pod,
+  script,
+  wire,
+  WORKLOAD,
+} from './lib/board';
 import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 import { initMachine } from './pods/init-machine';
 
@@ -36,8 +50,8 @@ export default defineScene({
       b.put(
         pad('node', -4, -3, 13, 9, 'node-1'),
         pad('pod', -2.6, -1.8, 9.4, 6, 'pod web · IP 10.244.1.7', { color: '#fff3e2' }),
-        comp('proxy', -1.8, -1, COL.purple, 'proxy', { label: ':443' }),
-        comp('app', 3.2, -1, K.pod, 'app', { label: ':8080' }),
+        container('proxy', -1.8, -1, COL.purple, 'proxy', { label: ':443' }),
+        container('app', 3.2, -1, K.pod, 'app', { label: ':8080', workload: 'web' }),
         cyl('vol', 1.1, 2, { name: 'vol', fs: 9 }),
         comp('client', -9, -1, K.client, 'client'),
       )
@@ -144,9 +158,12 @@ export default defineScene({
       const b = board(w);
       b.put(
         pad('pod', -3, -2, 10, 6, 'pod web', { color: '#fff3e2' }),
-        comp('app', -2.2, -1.2, K.pod, 'app', { label: 'écrit /var/log/app.log' }),
+        container('app', -2.2, -1.2, K.pod, 'app', {
+          label: 'écrit /var/log/app.log',
+          workload: 'web',
+        }),
         cyl('vol', 1.5, 1.5, { name: 'logs', fs: 9, label: 'emptyDir' }),
-        comp('ship', 3.8, -1.2, COL.purple, 'log-shipper', { fs: 8.5 }),
+        container('ship', 3.8, -1.2, COL.purple, 'log-shipper', { fs: 8.5 }),
         comp('loki', 12, -1.2, COL.green, 'Loki', { label: 'plateforme de logs' }),
       )
         .wire(wire('app', 'vol'), wire('vol', 'ship'), wire('ship', 'loki'))
@@ -186,15 +203,15 @@ export default defineScene({
         ];
         b.put(
           pad('pod', -4, -2, 13.5, 4.6, 'pod web', { color: '#fff3e2' }),
-          comp('i1', -3.2, -1.2, stage > 0 ? COL.green : COL.yellow, '1 · attend-db', {
+          container('i1', -3.2, -1.2, stage > 0 ? COL.green : COL.yellow, '1 · attend-db', {
             fs: 8.5,
             dim: stage > 0,
           }),
-          comp('i2', 0.6, -1.2, stage > 1 ? COL.green : COL.yellow, '2 · migrations', {
+          container('i2', 0.6, -1.2, stage > 1 ? COL.green : COL.yellow, '2 · migrations', {
             fs: 8.5,
             dim: stage !== 1,
           }),
-          comp('app', 4.6, -1.2, K.pod, 'app', { dim: stage < 2 }),
+          container('app', 4.6, -1.2, K.pod, 'app', { dim: stage < 2, workload: 'web' }),
           cyl('db', 2, -8, { name: 'db', down: !dbUp, color: COL.blue }),
           card('st', 10, 3, 'kubectl get pod web', status, { w: 200 }),
         )
@@ -259,11 +276,6 @@ export default defineScene({
 
     labels(w) {
       const b = board(w);
-      const appearances = {
-        web: { color: K.v1, icon: 'globe', w: 2.4, d: 1.65, h: 0.9 },
-        api: { color: K.v2, icon: 'server', w: 1.65, d: 1.65, h: 1.3 },
-        db: { color: K.v3, icon: 'database', w: 2.1, d: 2.1, h: 1.2 },
-      } as const;
       const pods = [
         { name: 'web-1', app: 'web', env: 'prod' },
         { name: 'web-2', app: 'web', env: 'prod' },
@@ -284,11 +296,13 @@ export default defineScene({
           // La projection isométrique transforme ces coordonnées en deux rangées horizontales.
           const x = (column - 1) * 3.8 + row * 5.2;
           const y = (1 - column) * 3.8 + row * 5.2;
-          const { color, ...shape } = appearances[p.app];
+          const { color } = WORKLOAD[p.app];
           const selected = filters.length > 0 && match(p);
           b.put(
-            comp(p.name, x, y, match(p) ? color : '#d9dce3', p.name, {
-              ...shape,
+            pod(p.name, x, y, match(p) ? color : '#d9dce3', {
+              name: p.name,
+              workload: p.app,
+              scale: 1.8,
               label: `app=${p.app} · env=${p.env}`,
               labelFill: selected ? '#dcf6dd' : '#fff',
               badge: selected ? '✓' : null,
@@ -311,9 +325,9 @@ export default defineScene({
         ).draw(fit);
       };
       w.legend([
-        [K.v1, 'app=web'],
-        [K.v2, 'app=api'],
-        [K.v3, 'app=db'],
+        [WORKLOAD.web.color, 'app=web'],
+        [WORKLOAD.api.color, 'app=api'],
+        [WORKLOAD.db.color, 'app=db'],
         ['#d9dce3', 'Hors sélection'],
       ]);
       draw(true);
@@ -348,7 +362,14 @@ export default defineScene({
         { id: 'dev', color: '#eef4ff', pods: ['web', 'api', 'db'] },
         { id: 'prod', color: '#fff0f2', pods: ['web', 'api', 'db'] },
         { id: 'kube-system', color: '#eef8ef', pods: ['coredns', 'kube-proxy'] },
-      ];
+      ] as const;
+      const colors = {
+        web: WORKLOAD.web.color,
+        api: WORKLOAD.api.color,
+        db: WORKLOAD.db.color,
+        coredns: WORKLOAD.dns.color,
+        'kube-proxy': WORKLOAD.proxy.color,
+      };
       ns.forEach((n, i) => {
         const x = -8 + i * 7.5;
         b.put(pad('ns-' + n.id, x, -2, 6.5, 5, 'namespace ' + n.id, { color: n.color }));
@@ -358,7 +379,7 @@ export default defineScene({
               `${n.id}-${name}`,
               x + 0.8 + (j % 2) * 2.6,
               -1.2 + Math.floor(j / 2) * 2,
-              i === 2 ? COL.green : K.pod,
+              colors[name],
               {
                 label: name,
               },
@@ -367,6 +388,7 @@ export default defineScene({
         });
       });
       b.draw(true);
+      w.legend(Object.entries(colors).map(([name, color]) => [color, name]));
       w.after(1500, () => {
         w.flash('dev-web', 'web', '#fff', { ms: 1800 });
         w.flash('prod-web', 'web : même nom, autre namespace', COL.yellow, { ms: 2400 });
@@ -387,7 +409,8 @@ export default defineScene({
       const draw = (): void => {
         b.put(
           pad('pod', -3, -2, 7, 5, 'pod web', { color: hardened ? '#eef8ef' : '#fff3e2' }),
-          comp('app', -2, -1, K.pod, 'app', {
+          container('app', -2, -1, K.pod, 'app', {
+            workload: 'web',
             badge: hardened ? 'uid 1000 · ro' : 'root',
             badgeFill: hardened ? COL.green : COL.pink,
           }),

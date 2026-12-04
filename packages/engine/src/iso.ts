@@ -1,5 +1,6 @@
 /* Projection isométrique et formes de base, en SVG. */
 import type {
+  BlockShape,
   BlockSpec,
   CardSpec,
   CylSpec,
@@ -180,10 +181,11 @@ function icon(
   cy: number,
   size: number,
   dim: boolean,
+  fill: string = COL.white,
 ): void {
   const r = size / 2 + 3;
   el('circle', { cx, cy: cy + 1.5, r, fill: INK }, g);
-  el('circle', { cx, cy, r, fill: '#fff', stroke: INK, 'stroke-width': 1.4 }, g);
+  el('circle', { cx, cy, r, fill: dim ? COL.white : fill, stroke: INK, 'stroke-width': 1.4 }, g);
   const k = size / 24;
   const ig = el(
     'g',
@@ -274,14 +276,146 @@ function drawServer(g: Element, s: ServerSpec): void {
   }
 }
 
+const FOOTPRINTS: Readonly<Record<Exclude<BlockShape, 'cylinder'>, readonly Pt[]>> = {
+  hexagon: [
+    [0.22, 0],
+    [0.78, 0],
+    [1, 0.5],
+    [0.78, 1],
+    [0.22, 1],
+    [0, 0.5],
+  ],
+  octagon: [
+    [0.24, 0],
+    [0.76, 0],
+    [1, 0.24],
+    [1, 0.76],
+    [0.76, 1],
+    [0.24, 1],
+    [0, 0.76],
+    [0, 0.24],
+  ],
+  capsule: [
+    [0.29, 0],
+    [0.71, 0],
+    [0.86, 0.07],
+    [0.96, 0.25],
+    [1, 0.5],
+    [0.96, 0.75],
+    [0.86, 0.93],
+    [0.71, 1],
+    [0.29, 1],
+    [0.14, 0.93],
+    [0.04, 0.75],
+    [0, 0.5],
+    [0.04, 0.25],
+    [0.14, 0.07],
+  ],
+};
+
+/** Extrusion isométrique d'une empreinte convexe, dans le sens horaire. */
+function prism(
+  g: Element,
+  profile: readonly Pt[],
+  w: number,
+  d: number,
+  h: number,
+  color: string,
+): void {
+  const rim = profile.map(([x, y]): Pt => [x * w, y * d]);
+  const front: Pt[] = [];
+  for (const [i, a] of rim.entries()) {
+    const b = rim[(i + 1) % rim.length];
+    if (!b) continue;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    // Les normales orientées vers la caméra satisfont dy - dx > 0.
+    if (dy <= dx) continue;
+    front.push(a, b);
+    const light = 0.84 + ((-dx - dy) / Math.hypot(dx, dy)) * 0.06;
+    el(
+      'polygon',
+      {
+        points: pts([
+          [...a, 0],
+          [...b, 0],
+          [...b, h],
+          [...a, h],
+        ]),
+        fill: shade(color, light),
+        stroke: shade(color, light),
+        'stroke-linejoin': 'round',
+      },
+      g,
+    );
+  }
+  // Le trait extérieur suit le bas du bloc, sans strier ses faces arrondies.
+  const silhouette = front.sort((a, b) => a[0] - a[1] - (b[0] - b[1]));
+  const first = silhouette[0];
+  const last = silhouette.at(-1);
+  if (first && last) {
+    el(
+      'polyline',
+      {
+        points: pts([[...first, h], ...silhouette.map((point): P3 => [...point, 0]), [...last, h]]),
+        fill: 'none',
+        stroke: INK,
+        'stroke-width': 1.6,
+        'stroke-linejoin': 'round',
+      },
+      g,
+    );
+  }
+  el(
+    'polygon',
+    {
+      points: pts(rim.map((point): P3 => [...point, h])),
+      fill: color,
+      stroke: INK,
+      'stroke-width': 1.6,
+      'stroke-linejoin': 'round',
+    },
+    g,
+  );
+}
+
+function cylinderBody(
+  g: Element,
+  cx: number,
+  cy: number,
+  ty: number,
+  rx: number,
+  color: string,
+): void {
+  const ry = rx / 2;
+  el(
+    'path',
+    {
+      d: `M${cx - rx},${ty} L${cx - rx},${cy} A${rx},${ry} 0 0 0 ${cx + rx},${cy} L${cx + rx},${ty} Z`,
+      fill: shade(color, 0.82),
+      stroke: INK,
+      'stroke-width': 1.6,
+      'stroke-linejoin': 'round',
+    },
+    g,
+  );
+  el('ellipse', { cx, cy: ty, rx, ry, fill: color, stroke: INK, 'stroke-width': 1.6 }, g);
+}
+
 /** Bloc générique : producer, consumer, contrôleur… */
 function drawBlock(g: Element, s: BlockSpec): void {
   const [w, d, h] = sizeOf(s);
   shadow(g, w, d);
-  box(g, w, d, h, s.down ? COL.grey : (s.color ?? COL.white));
+  const color = s.down ? COL.grey : (s.color ?? COL.white);
+  if (s.shape === 'cylinder') {
+    const [cx, cy] = P(w / 2, d / 2);
+    const [, ty] = P(w / 2, d / 2, h);
+    cylinderBody(g, cx, cy, ty, (Math.min(w, d) * S) / Math.SQRT2, color);
+  } else if (s.shape) prism(g, FOOTPRINTS[s.shape], w, d, h, color);
+  else box(g, w, d, h, color);
   if (s.icon) {
     const [cx, cy] = P(w / 2, d / 2, h);
-    icon(g, s.icon, cx, cy, iconSize(w, d), Boolean(s.down));
+    icon(g, s.icon, cx, cy, iconSize(w, d), Boolean(s.down), s.iconFill);
     if (s.name) {
       const [px, py] = P(w, d, h * 0.45);
       plate(g, s.name, px, py + 4, Math.min(s.fs ?? 10, 10));
@@ -351,18 +485,7 @@ function drawCyl(g: Element, s: CylSpec): void {
     rx = r * S * Math.SQRT2,
     ry = rx / 2;
   shadow(g, r * 2, r * 2);
-  el(
-    'path',
-    {
-      d: `M${cx - rx},${ty} L${cx - rx},${cy} A${rx},${ry} 0 0 0 ${cx + rx},${cy} L${cx + rx},${ty} Z`,
-      fill: shade(col, 0.82),
-      stroke: INK,
-      'stroke-width': 1.6,
-      'stroke-linejoin': 'round',
-    },
-    g,
-  );
-  el('ellipse', { cx, cy: ty, rx, ry, fill: col, stroke: INK, 'stroke-width': 1.6 }, g);
+  cylinderBody(g, cx, cy, ty, rx, col);
   const bands = s.bands ?? 0;
   for (let k = 1; k <= bands; k++) {
     const yy = cy - ((cy - ty) * k) / (bands + 1);

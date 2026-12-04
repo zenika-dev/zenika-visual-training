@@ -23,6 +23,7 @@ function targets(b: Board, versions: readonly string[]): void {
       if (k < e.replicas)
         b.put(
           pod(`${e.id}-${k}`, x + 0.8 + k * 1.5, y + 1.4, versions[i] === 'bug' ? K.v3 : K.v1, {
+            workload: 'web',
             badge: k === 0 ? (versions[i] ?? '') : null,
             badgeFill: versions[i] === 'bug' ? COL.pink : '#fff',
           }),

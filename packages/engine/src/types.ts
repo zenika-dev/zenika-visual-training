@@ -40,8 +40,11 @@ interface BaseSpec {
   depth?: number;
 }
 
+export type BlockShape = 'hexagon' | 'octagon' | 'capsule' | 'cylinder';
+
 export interface BlockSpec extends BaseSpec {
   type: 'block';
+  shape?: BlockShape;
   w?: number;
   d?: number;
   h?: number;
@@ -50,6 +53,7 @@ export interface BlockSpec extends BaseSpec {
   fs?: number;
   /** Pictogramme posé droit sur le dessus ; le nom passe alors sur une plaque lisible. */
   icon?: IconName;
+  iconFill?: string;
 }
 export interface ServerSpec extends BaseSpec {
   type: 'server';

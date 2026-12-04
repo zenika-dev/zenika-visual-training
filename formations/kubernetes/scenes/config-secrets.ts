@@ -68,7 +68,7 @@ export default defineScene({
           comp('cm', -10, -2, K.cfg, 'ConfigMap', { label: 'web-config' }),
           card('cmc', -10, -8, 'ConfigMap', [kv('log_level', level, level !== 'info')], { w: 170 }),
           comp('kubelet', -2, -7, COL.orange, 'kubelet'),
-          pod('web', 2, -1, K.pod, { label: 'web', w: 1.4, d: 1.4, h: 1 }),
+          pod('web', 2, -1, K.pod, { label: 'web', scale: 1.2 }),
           card(
             'inpod',
             7,

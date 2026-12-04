@@ -15,6 +15,8 @@ export const ICONS = {
   ],
   /** Application, interface web. */
   app: ['M3 5h18v14H3z', 'M3 9h18', 'M6 7h.01', 'M9 7h.01', 'M7 13h6', 'M7 16h10'],
+  /** Mémoire vive, cache. */
+  memory: ['M2 7h20v10h-3l-2 2-2-2H2z', 'M5 10h3v4H5z', 'M10.5 10h3v4h-3z', 'M16 10h3v4h-3z'],
   /** Conteneur, pod. */
   box: ['M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'M4 7.5l8 4.5 8-4.5', 'M12 12v9'],
   /** Attente. */

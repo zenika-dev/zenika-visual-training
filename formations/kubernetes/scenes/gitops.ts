@@ -42,6 +42,7 @@ function cluster(
     if (i < n)
       b.put(
         pod(pid, x + 0.8 + i * 1.5, y + 1.4, VERSION[v % VERSION.length] ?? K.v1, {
+          workload: 'web',
           badge: i === 0 ? (o.tag ?? null) : null,
           badgeFill: '#fff',
         }),
