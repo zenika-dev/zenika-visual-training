@@ -32,7 +32,7 @@ Le plan de la formation Kubernetes est dans `formations/kubernetes/PLAN.md`.
 
 ## Écrire une leçon
 
-Une leçon est un fichier `formations/<formation>/cours/NN-slug.md` : un en-tête YAML (numéro, titre, chapitre, résumé, durée, niveau, scène, et `section: pratique` le cas échéant), puis une section `## Titre` par étape avec sa ligne de méta :
+Une leçon est un fichier `formations/<formation>/cours/NN-slug.md` : un en-tête YAML (numéro, titre, chapitre, résumé, durée, niveau, scène, et `section` pour les leçons en pratique ou Kafka Streams), puis une section `## Titre` par étape avec sa ligne de méta :
 
 ```md
 id: control-plane · type: notion · court: Control plane · apprendre: Le rôle du control plane

@@ -6,7 +6,7 @@
  */
 import { NuxtLink } from '#components';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/vue/tooltip';
-import type { Lesson, LessonSection, Step } from '../utils/course';
+import { LESSON_SECTIONS, type Lesson, type Step } from '../utils/course';
 import { useCourse } from '../composables/useCourse';
 import { stepPath } from '../utils/paths';
 
@@ -20,11 +20,7 @@ const emit = defineEmits<{ navigate: [] }>();
 
 const course = useCourse();
 const { lessons } = course;
-const SECTIONS: readonly { id: LessonSection; title: string }[] = [
-  { id: 'cours', title: 'Cours' },
-  { id: 'pratique', title: 'En pratique' },
-];
-const sections = SECTIONS.map(({ id, title }) => ({
+const sections = LESSON_SECTIONS.map(({ id, title }) => ({
   id,
   title,
   lessons: lessons.filter((entry) => entry.section === id),

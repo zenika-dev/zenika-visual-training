@@ -10,7 +10,7 @@ import { defineOgImage } from '#og-image/app';
 import { useJsonld } from '#jsonld';
 import { createSitePathResolver } from '#site-config/app';
 import { loadCourse } from '../../composables/useCourse';
-import type { Lesson, LessonSection } from '../../utils/course';
+import { LESSON_SECTIONS, type Lesson } from '../../utils/course';
 import { favicon } from '../../utils/favicon';
 import { formationPath, routeParam, stepPath } from '../../utils/paths';
 import { courseSchema } from '../../utils/course-schema';
@@ -22,11 +22,7 @@ if (!loading)
   throw createError({ statusCode: 404, statusMessage: 'Formation introuvable', fatal: true });
 const course = await loading;
 
-const SECTIONS: readonly { id: LessonSection; title: string }[] = [
-  { id: 'cours', title: 'Cours' },
-  { id: 'pratique', title: 'En pratique' },
-];
-const sections = SECTIONS.map(({ id, title }) => ({
+const sections = LESSON_SECTIONS.map(({ id, title }) => ({
   id,
   title,
   lessons: course.lessons.filter((l) => l.section === id),

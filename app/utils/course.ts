@@ -61,7 +61,13 @@ export interface Step {
   callouts: Callout[];
 }
 
-export type LessonSection = 'cours' | 'pratique';
+export const LESSON_SECTIONS = [
+  { id: 'cours', title: 'Cours' },
+  { id: 'pratique', title: 'En pratique' },
+  { id: 'streams', title: 'Kafka Streams' },
+] as const;
+
+export type LessonSection = (typeof LESSON_SECTIONS)[number]['id'];
 
 export interface LessonHead {
   section: LessonSection;
@@ -153,9 +159,11 @@ function parseHead(path: string, yaml: string): LessonHead {
   };
   const numero = r['numero'];
   if (typeof numero !== 'number') throw new Error(`${path} : « numero » doit être un nombre`);
-  const section = r['section'] ?? 'cours';
-  if (section !== 'cours' && section !== 'pratique')
-    throw new Error(`${path} : « section » doit valoir cours ou pratique`);
+  const section = LESSON_SECTIONS.find(({ id }) => id === (r['section'] ?? 'cours'))?.id;
+  if (!section)
+    throw new Error(
+      `${path} : « section » doit valoir ${LESSON_SECTIONS.map(({ id }) => id).join(', ')}`,
+    );
   return {
     numero,
     section,
