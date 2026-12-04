@@ -9,7 +9,7 @@
  */
 import gsap from 'gsap';
 import { reactive } from 'vue';
-import { P, CELL, CHAR_W, COL, INK, el, sizeOf, drawShape, cube, pill } from './iso';
+import { P, CELL, COL, INK, el, sizeOf, drawShape, cube, pill } from './iso';
 import type {
   CardSpec,
   Control,
@@ -132,6 +132,9 @@ export class World {
   private readonly cleanups = new Set<() => void>();
   private readonly cam: Box = { x: -500, y: -320, w: 1000, h: 640 };
   private readonly ro: ResizeObserver;
+  private readonly flashes = new Map<() => void, gsap.core.Timeline>();
+  private zoomLevel = 1;
+  private manualCamera = false;
   /** Recadrage différé : on attend la fin d'un redimensionnement (barre latérale qui s'anime). */
   private fitTimer: ReturnType<typeof setTimeout> | null = null;
   private sized = false;
@@ -247,6 +250,8 @@ export class World {
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups.clear();
     this.L.packets.replaceChildren();
+    for (const animation of this.flashes.values()) animation.kill();
+    this.flashes.clear();
     this.L.fx.replaceChildren();
     for (const [id, d] of this.logs) {
       d.recs = [];
@@ -1007,37 +1012,53 @@ export class World {
   flash(id: string | Pt, text: string, fill = '#fff', o: FlashOptions = {}): void {
     const at = this.screenOf(id);
     if (!at) return;
-    // la bulle reste dans le cadre visible
-    const half = (text.length * 11.5 * CHAR_W + 16) / 2 + 8,
-      c = this.cam;
-    const x = Math.max(c.x + half, Math.min(c.x + c.w - half, at[0]));
     const g = el('g', {}, this.L.fx);
     pill(g, 0, 0, text, fill, { fs: 11.5 });
-    const st = { y: at[1] - (o.dy ?? 52), o: 0 };
-    // la bulle ne cache pas les étiquettes : plus petit décalage vers le haut ou le bas, sans sortir du cadre
-    const b = bboxOf(g);
-    if (b?.width) {
-      const yEnd = st.y - 12,
-        r = { x0: x + b.x, x1: x + b.x + b.width, y0: yEnd + b.y, y1: yEnd + b.y + b.height };
-      const inside = (d: number): boolean => r.y0 + d > c.y + 4 && r.y1 + d < c.y + c.h - 4;
-      const best = [this.freeDy(r, -1), this.freeDy(r, 1)]
-        .filter(inside)
-        .sort((p, q) => Math.abs(p) - Math.abs(q))[0];
-      if (best !== undefined) st.y += best;
-    }
+    const bounds = bboxOf(g);
+    const st = { lift: 0, opacity: 0 };
     const put = (): void => {
-      g.setAttribute('transform', `translate(${x} ${st.y})`);
-      g.style.opacity = String(st.o);
+      const c = this.cam;
+      const margin = 6;
+      const anchor = this.screenOf(id) ?? at;
+      g.style.opacity = String(st.opacity);
+      if (!bounds?.width || !bounds.height) {
+        g.setAttribute('transform', `translate(${anchor[0]} ${anchor[1] - (o.dy ?? 52)})`);
+        return;
+      }
+
+      const scale = Math.min(
+        1,
+        (c.w - 2 * margin) / bounds.width,
+        (c.h - 2 * margin) / bounds.height,
+      );
+      const left = bounds.x * scale;
+      const right = (bounds.x + bounds.width) * scale;
+      const top = bounds.y * scale;
+      const bottom = (bounds.y + bounds.height) * scale;
+      const x = Math.max(c.x + margin - left, Math.min(c.x + c.w - margin - right, anchor[0]));
+      const minY = c.y + margin - top;
+      const maxY = c.y + c.h - margin - bottom;
+      const preferredY = anchor[1] - (o.dy ?? 52);
+      const y = Math.max(minY, Math.min(maxY, preferredY));
+      const rect = { x0: x + left, x1: x + right, y0: y + top, y1: y + bottom };
+      const offset =
+        [this.freeDy(rect, -1), this.freeDy(rect, 1)]
+          .filter((d) => y + d >= minY && y + d <= maxY)
+          .sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? 0;
+      const animatedY = Math.max(minY, Math.min(maxY, y + offset + st.lift));
+      g.setAttribute('transform', `translate(${x} ${animatedY}) scale(${scale})`);
     };
     put();
-    gsap
+    const animation = gsap
       .timeline({
         onComplete: () => {
+          this.flashes.delete(put);
           g.remove();
         },
       })
-      .to(st, { o: 1, y: st.y - 12, duration: 0.35, ease: 'back.out(2)', onUpdate: put })
-      .to(st, { o: 0, y: st.y - 22, duration: 0.4, delay: (o.ms ?? 1800) / 1000, onUpdate: put });
+      .fromTo(st, { lift: 8 }, { opacity: 1, lift: 0, duration: 0.35, onUpdate: put })
+      .to(st, { opacity: 0, lift: -8, duration: 0.4, delay: (o.ms ?? 1800) / 1000, onUpdate: put });
+    this.flashes.set(put, animation);
   }
 
   /* ---------- logs de partition ---------- */
@@ -1431,7 +1452,46 @@ export class World {
     if (x0 === Infinity) return { x: -500, y: -300, w: 1000, h: 600 };
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
+  panBy(dx: number, dy: number): void {
+    const scale = this.svg.getScreenCTM()?.a;
+    if (!scale || (!dx && !dy)) return;
+    this.manualCamera = true;
+    gsap.killTweensOf(this.cam);
+    this.cam.x -= dx / scale;
+    this.cam.y -= dy / scale;
+    this.applyCam();
+  }
+
+  zoomBy(factor: number, clientX?: number, clientY?: number): void {
+    const level = Math.max(0.5, Math.min(4, this.zoomLevel * factor));
+    if (level === this.zoomLevel) return;
+    const c = this.cam;
+    const matrix = this.svg.getScreenCTM();
+    const point =
+      matrix && clientX !== undefined && clientY !== undefined
+        ? new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse())
+        : { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+    const anchorX = Math.max(c.x, Math.min(c.x + c.w, point.x));
+    const anchorY = Math.max(c.y, Math.min(c.y + c.h, point.y));
+    const scale = this.zoomLevel / level;
+    this.zoomLevel = level;
+    this.manualCamera = true;
+    gsap.killTweensOf(c);
+    c.x = anchorX + (c.x - anchorX) * scale;
+    c.y = anchorY + (c.y - anchorY) * scale;
+    c.w *= scale;
+    c.h *= scale;
+    this.applyCam();
+  }
+
+  resetCamera(): void {
+    this.manualCamera = false;
+    this.zoomLevel = 1;
+    this.fit(true);
+  }
+
   private fit(instant: boolean, duration = 1): void {
+    if (this.manualCamera) return;
     const W = this.svg.clientWidth || 1000,
       H = this.svg.clientHeight || 600,
       r = W / H;
@@ -1462,5 +1522,6 @@ export class World {
       'viewBox',
       `${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}`,
     );
+    for (const position of this.flashes.keys()) position();
   }
 }

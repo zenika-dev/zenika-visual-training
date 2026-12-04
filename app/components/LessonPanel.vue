@@ -4,7 +4,13 @@ import { Button } from '@ui-sdk/vue/button';
 import { useBase } from '../composables/useBase';
 import { TYPES, type Lesson, type Step } from '../utils/course';
 
-defineProps<{ lesson: Lesson; step: Step; total: number }>();
+defineProps<{
+  lesson: Lesson;
+  step: Step;
+  total: number;
+  hasNextLesson: boolean;
+  hasPreviousLesson: boolean;
+}>();
 defineEmits<{ prev: []; next: [] }>();
 const { rebaseHtml } = useBase();
 </script>
@@ -33,9 +39,14 @@ const { rebaseHtml } = useBase();
       </div>
     </Transition>
     <div class="nav">
-      <Button class="btn" :disabled="step.index === 0" @click="$emit('prev')">← Retour</Button>
+      <Button class="btn" :disabled="step.index === 0 && !hasPreviousLesson" @click="$emit('prev')">
+        ← Retour
+      </Button>
       <Button v-if="step.index < total - 1" class="btn btn--next" @click="$emit('next')">
         Suivant : {{ lesson.steps[step.index + 1]?.court }} →
+      </Button>
+      <Button v-else-if="hasNextLesson" class="btn btn--next" @click="$emit('next')">
+        Leçon suivante →
       </Button>
       <span v-else class="done">✓ Leçon terminée</span>
     </div>

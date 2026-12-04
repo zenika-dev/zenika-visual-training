@@ -157,12 +157,14 @@ export default defineScene({
       let blocked = false;
       let fails = 0;
       let restarts = 0;
+      const threshold = 3;
       const draw = (): void => {
         b.put(
           pod('web', 2, -0.5, K.pod, {
             label: 'web',
             badge: blocked ? 'bloquée' : 'Running',
             badgeFill: blocked ? COL.pink : COL.green,
+            dim: blocked,
           }),
           card(
             'probe',
@@ -173,7 +175,7 @@ export default defineScene({
               'httpGet /healthz · toutes les 10 s',
               [
                 ['échecs consécutifs : ', MUTED],
-                [`${fails} / 3`, fails ? COL.red : COL.greenD, true],
+                [`${fails} / ${threshold}`, fails ? COL.red : COL.greenD, true],
               ],
             ],
             { w: 250 },
@@ -201,13 +203,13 @@ export default defineScene({
               fails++;
               w.flash('web', 'timeout', COL.pink, { ms: 700 });
               draw();
-              if (fails >= 3) {
+              if (fails >= threshold) {
                 w.after(500, () => {
                   restarts++;
                   fails = 0;
                   blocked = false;
                   w.burst('web', 'ok', COL.green);
-                  w.flash('kubelet', 'liveness KO : redémarre le conteneur', COL.yellow, {
+                  w.flash('kubelet', `Relance du conteneur après ${threshold} échecs`, COL.yellow, {
                     ms: 1600,
                   });
                   draw();
@@ -359,7 +361,13 @@ export default defineScene({
           cyl('db', 12, -2, { name: 'db', down: !dbUp, color: COL.blue }),
         );
         pods.forEach((id, i) => {
-          b.put(pod(id, 0 + i * 2, -1 + i * 0.4, K.pod, { label: id, down: down.has(id) }));
+          b.put(
+            pod(id, 0 + i * 2, -1 + i * 0.4, K.pod, {
+              label: id,
+              down: down.has(id),
+              dim: down.has(id),
+            }),
+          );
         });
         b.put(
           card(

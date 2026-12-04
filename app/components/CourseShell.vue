@@ -24,17 +24,26 @@ const course = useCourse();
 const { lessons, totalSteps } = course;
 
 /* ---- navigation ---- */
-const go = (i: number): void => {
+const lessonIndex = computed(() =>
+  lessons.findIndex((lesson) => lesson.slug === props.lesson.slug),
+);
+const previousLesson = computed(() => lessons[lessonIndex.value - 1]);
+const nextLesson = computed(() =>
+  lessonIndex.value < 0 ? undefined : lessons[lessonIndex.value + 1],
+);
+const go = (i: number, lesson = props.lesson): void => {
   // navigateTo ne renvoie une promesse que pour une navigation réelle : on normalise.
-  Promise.resolve(navigateTo(stepPath(course, props.lesson, i))).catch((e: unknown) => {
+  Promise.resolve(navigateTo(stepPath(course, lesson, i))).catch((e: unknown) => {
     console.error('Navigation impossible', e);
   });
 };
 const prev = (): void => {
   if (props.step.index > 0) go(props.step.index - 1);
+  else if (previousLesson.value) go(previousLesson.value.steps.length - 1, previousLesson.value);
 };
 const next = (): void => {
   if (props.step.index < props.lesson.steps.length - 1) go(props.step.index + 1);
+  else if (nextLesson.value) go(0, nextLesson.value);
 };
 
 /* ---- stockage local, propre à chaque formation ---- */
@@ -376,6 +385,8 @@ onBeforeUnmount(() => {
             :lesson="lesson"
             :step="step"
             :total="lesson.steps.length"
+            :has-next-lesson="Boolean(nextLesson)"
+            :has-previous-lesson="Boolean(previousLesson)"
             @prev="prev"
             @next="next"
           />
