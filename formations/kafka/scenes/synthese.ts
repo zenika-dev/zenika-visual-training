@@ -115,7 +115,7 @@ const ST: readonly Station[] = [
         ['1287', COL.red, true],
       ],
       [['Ajout en fin du segment actif, écriture séquentielle.', INK]],
-      [['Le broker ne décompresse pas le batch.', MUTED]],
+      [['Le batch reste compressé dans la partition.', MUTED]],
     ],
   },
   {

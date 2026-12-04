@@ -90,7 +90,9 @@ change: + Compresseur entre l'accumulator et le broker
 
 Le producer compresse **le batch entier** (`compression.type`). Plus le batch est gros, plus la compression est efficace : ses messages se ressemblent.
 
-La compression est **de bout en bout** : le broker stocke le batch compressé, les followers le répliquent compressé, et c'est le consumer qui décompresse. On gagne sur le réseau, la réplication, le disque.
+Avec le réglage par défaut du topic (`compression.type=producer`), le broker stocke le batch compressé, les followers le répliquent sous cette forme et le consumer le décompresse à la lecture. On gagne sur le réseau, la réplication et le disque.
+
+Dans la partition, chaque bloc rose représente un batch stocké. Le nombre sur le bloc indique combien de messages il contient. Chaque message conserve son propre offset.
 
 Changez de codec et regardez combien de temps le batch reste dans le compresseur :
 

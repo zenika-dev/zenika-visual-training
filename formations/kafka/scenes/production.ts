@@ -237,8 +237,9 @@ function batching(w: World, compress: boolean): Batching {
     if (!color) return;
     first.delete(p);
     req++;
+    const codec = compress ? st.codec : 'none';
     const raw = batch.length * RS,
-      comp = Math.round(raw * RATIO[compress ? st.codec : 'none']);
+      comp = Math.round(raw * RATIO[codec]);
     before += raw;
     after += comp;
     const deliver = (from: Target): void => {
@@ -247,11 +248,15 @@ function batching(w: World, compress: boolean): Batching {
         { log: 'p' + p },
         {
           kind: 'batch',
-          color: compress && st.codec !== 'none' ? COL.pink : color,
+          color: codec === 'none' ? color : COL.pink,
           text: compress ? kb(comp) : '×' + batch.length,
           dur: 0.8,
           onArrive: () => {
-            for (const r of batch) w.append('p' + p, r);
+            if (codec === 'none') {
+              for (const r of batch) w.append('p' + p, r);
+            } else {
+              w.append('p' + p, { color: COL.pink, label: '×' + batch.length });
+            }
             recs += batch.length;
           },
         },
@@ -271,15 +276,14 @@ function batching(w: World, compress: boolean): Batching {
       text: kb(raw),
       dur: 0.6,
       onArrive: () => {
-        const c = st.codec,
-          ms = CPU[c] * batch.length;
+        const ms = CPU[codec] * batch.length;
         cpu += ms;
         w.pulse('cmp');
         if (ms)
           w.flash(
             'cmp',
-            `${c} : ${kb(raw)} → ${kb(comp)} en ${ms} ms`,
-            c === 'gzip' ? COL.pink : '#fff',
+            `${codec} : ${kb(raw)} → ${kb(comp)} en ${ms} ms`,
+            codec === 'gzip' ? COL.pink : '#fff',
             { ms: Math.max(900, ms + 300), dy: 95 },
           );
         w.after(ms, () => {
