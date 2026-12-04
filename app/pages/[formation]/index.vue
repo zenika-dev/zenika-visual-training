@@ -11,6 +11,7 @@ import type { Lesson, LessonSection } from '../../utils/course';
 import { favicon } from '../../utils/favicon';
 import { useBase } from '../../composables/useBase';
 import { routeParam, stepPath } from '../../utils/paths';
+import CourseSearch from '../../components/CourseSearch.vue';
 
 const route = useRoute();
 const loading = loadCourse(routeParam(route.params['formation']));
@@ -82,9 +83,12 @@ useSeoMeta({
   <div class="site">
     <header class="site-hero">
       <div class="site-wrap">
-        <nav class="site-eyebrow" aria-label="Fil d'Ariane">
-          <NuxtLink to="/">Formations</NuxtLink> · {{ course.sousTitre }}
-        </nav>
+        <div class="site-hero__toolbar">
+          <nav class="site-eyebrow" aria-label="Fil d'Ariane">
+            <NuxtLink to="/">Formations</NuxtLink> · {{ course.sousTitre }}
+          </nav>
+          <CourseSearch :key="course.slug" :course="course" />
+        </div>
         <div class="site-title">
           <span class="logo logo--lg" aria-hidden="true">{{ course.logo }}</span>
           <h1>{{ course.titre }}</h1>

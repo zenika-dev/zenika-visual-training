@@ -470,8 +470,8 @@ kbd {
 .icon-btn:hover {
   background: var(--hover);
 }
-.icon-btn--end {
-  margin-left: auto;
+.site-header__search {
+  margin-inline-start: auto;
 }
 .panel-icon {
   position: relative;
@@ -1320,6 +1320,15 @@ a.dot {
   background: var(--top);
   color: #fff;
   padding: 56px 0 72px;
+}
+.site-hero__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  --search-border: rgb(255 255 255 / 24%);
+  --search-surface: rgb(255 255 255 / 7%);
+  --search-text: #f0f0f4;
 }
 .site-hero h1 {
   font-size: clamp(30px, 5vw, 46px);

@@ -17,6 +17,7 @@ import { formationPath, stepPath } from '../utils/paths';
 import SceneStage from './SceneStage.vue';
 import LessonPanel from './LessonPanel.vue';
 import CourseNav from './CourseNav.vue';
+import CourseSearch from './CourseSearch.vue';
 
 const props = defineProps<{ lesson: Lesson; step: Step }>();
 const course = useCourse();
@@ -243,9 +244,10 @@ onBeforeUnmount(() => {
         <span class="crumbs__muted" aria-hidden="true">›</span>
         <span aria-current="page">{{ step.titre }}</span>
       </nav>
+      <CourseSearch class="site-header__search" :course="course" />
       <Button
         v-if="!mobile"
-        class="icon-btn icon-btn--end"
+        class="icon-btn"
         :aria-label="bars.guide ? 'Replier le guide' : 'Déplier le guide'"
         :aria-expanded="bars.guide"
         aria-controls="guide"
