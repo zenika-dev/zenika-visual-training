@@ -372,16 +372,13 @@ export default defineScene({
             lines: dbLines(),
           },
           {
+            // __consumer_offsets est un topic interne, pas un serveur
             id: 'off',
-            type: 'block',
-            icon: 'queue',
-            x: 10,
+            type: 'log',
+            x: 6,
             y: 3.4,
-            w: 2.6,
-            color: COL.yellow,
-            label: '__consumer_offsets',
-            dot: COL.yellow,
-            note: 'commité : 0',
+            cells: 6,
+            label: 'topic __consumer_offsets · commité : 0',
           },
         ],
         [],
@@ -436,7 +433,7 @@ export default defineScene({
           onArrive: () => {
             st.committed = off + 1;
             marks();
-            w.set('off', { note: 'commité : ' + st.committed });
+            w.set('off', { label: 'topic __consumer_offsets · commité : ' + st.committed });
             w.pulse('off');
             next();
           },
@@ -604,15 +601,14 @@ export default defineScene({
             lh: 17,
           },
           {
+            // un rôle tenu par un broker, pas une machine à part
             id: 'coord',
-            type: 'block',
-            icon: 'sync',
+            type: 'server',
             x: -1,
             y: -9,
-            w: 2.6,
+            name: 'B2',
             color: COL.yellow,
-            label: 'coordinateur de transactions',
-            dot: COL.yellow,
+            label: 'broker 2 · coordinateur de transactions',
           },
           {
             id: 'cc',

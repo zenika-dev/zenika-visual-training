@@ -502,7 +502,7 @@ export default defineScene({
             y: 4.6,
             w: 2.6,
             color: COL.purple,
-            label: 'log cleaner · tâche de fond',
+            label: 'log cleaner · thread du broker 1',
             dot: COL.purple,
           },
         ],

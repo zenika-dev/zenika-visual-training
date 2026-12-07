@@ -312,16 +312,14 @@ export function groupSim(w: World, cfg: GroupSimConfig): GroupSim {
       });
     if (showCoord)
       E.push({
+        // le coordinateur n'est pas une machine à part : c'est un rôle tenu par un broker
         id: 'coord',
-        type: 'block',
-        icon: 'sync',
+        type: 'server',
         x: 11.7,
         y: -5.2,
-        w: 2.6,
-        d: 2,
+        name: 'B2',
         color: COL.yellow,
-        label: 'coordinateur de groupe',
-        dot: COL.yellow,
+        label: 'broker 2 · coordinateur du groupe',
       });
     for (const g of groups) {
       const n = Math.max(1, g.cons.length),

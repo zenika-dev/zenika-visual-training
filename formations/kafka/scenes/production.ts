@@ -649,6 +649,18 @@ export default defineScene({
       const counts = [0, 0, 0];
       w.scene(
         [
+          {
+            // le partitioner tourne dans l'application, au sein du KafkaProducer
+            id: 'pad-kp',
+            type: 'pad',
+            x: -10,
+            y: -1.6,
+            w: 8.2,
+            d: 3.4,
+            color: '#f6ecd0',
+            label: "KafkaProducer · dans l'application",
+            labelAt: 'back',
+          },
           app(),
           {
             id: 'part',
@@ -744,6 +756,18 @@ export default defineScene({
       const counts = [0, 0, 0];
       w.scene(
         [
+          {
+            // le partitioner tourne dans l'application, au sein du KafkaProducer
+            id: 'pad-kp',
+            type: 'pad',
+            x: -10,
+            y: -1.6,
+            w: 8.2,
+            d: 3.4,
+            color: '#f6ecd0',
+            label: "KafkaProducer · dans l'application",
+            labelAt: 'back',
+          },
           app(),
           {
             id: 'part',
