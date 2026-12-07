@@ -143,11 +143,13 @@ KTable<String, Produit> produits =
     builder.table("produits");
 
 builder.<ClePrix, Prix>stream("prix-ht")
-    .filter((cle, p) -> cle.magasin().equals("Lille"))
-    .selectKey((cle, p) -> cle.produit())
-    .join(produits, (p, fiche) -> new Fiche(
-        fiche.nom(), p.prixHt() * (1 + fiche.tva())))
-    .to("prix-ttc");
+  .filter((cle, p) ->
+      cle.magasin().equals("Lille"))
+  .selectKey((cle, p) -> cle.produit())
+  .join(produits, (p, fiche) ->
+      new Fiche(fiche.nom(),
+          p.prixHt() * (1 + fiche.tva())))
+  .to("prix-ttc");
 ```
 
 **Dans la scène** :
