@@ -2,9 +2,9 @@
  * Scène « Les garanties de livraison » : acks, idempotence, at least / at most once, transactions.
  * Une fonction par étape de src/cours/06-garanties.md.
  */
-import { defineScene, type RichLine, type Seg } from '@en-mouvement/engine/types';
+import { defineScene, type RichLine, type Seg } from '@zenika-visual-training/engine/types';
 import { assertEvent, createActor, setup } from 'xstate';
-import { COL, INK, KEYS } from '@en-mouvement/engine/iso';
+import { COL, INK, KEYS } from '@zenika-visual-training/engine/iso';
 import { cycle, MUTED, ORANGE_D } from './lib/kit';
 import { BROKERS, L, partition, prefill } from './lib/partition';
 

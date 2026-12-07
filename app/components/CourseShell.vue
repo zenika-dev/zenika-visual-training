@@ -10,7 +10,7 @@ import { NuxtLink } from '#components';
 import { Button } from '@ui-sdk/vue/button';
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from '@ui-sdk/vue/drawer';
 import { useShortcut } from '@ui-sdk/vue/shortcuts';
-import type { StageApi } from '@en-mouvement/engine/types';
+import type { StageApi } from '@zenika-visual-training/engine/types';
 import type { Lesson, Step } from '../utils/course';
 import { useCourse } from '../composables/useCourse';
 import { formationPath, stepPath } from '../utils/paths';
@@ -98,7 +98,7 @@ function toggleGuide(): void {
 
 /* ---- largeurs : on tire la poignée de bord pour redimensionner, un clic replie ---- */
 type Side = keyof Bars;
-const WIDTHS_KEY = 'en-mouvement-largeurs';
+const WIDTHS_KEY = 'zenika-visual-training-largeurs';
 const DEFAULT_WIDTHS: Readonly<Record<Side, number>> = { nav: 272, guide: 400 };
 const LIMITS: Readonly<Record<Side, { min: number; max: number }>> = {
   nav: { min: 200, max: 480 },

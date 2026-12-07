@@ -1,5 +1,5 @@
 # Publie le site statique sur GitHub Pages à chaque push sur main.
-# Le dépôt « formations » est servi sous https://<compte>.github.io/formations/ :
+# Le dépôt est servi sous https://zenika-dev.github.io/zenika-visual-training/ :
 # NUXT_APP_BASE_URL fait générer toutes les adresses sous ce préfixe.
 name: GitHub Pages
 

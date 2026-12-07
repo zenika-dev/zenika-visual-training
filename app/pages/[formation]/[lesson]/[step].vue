@@ -54,12 +54,12 @@ useJsonld(() => ({
 }));
 useSeoMeta({
   title: () => `${current.value.step.titre} · ${current.value.lesson.titre} · ${course.titre}`,
-  description: () => current.value.lesson.resume,
+  description: () => current.value.step.apprendre ?? current.value.lesson.resume,
   ogTitle: () => `${current.value.step.titre} · ${course.titre}`,
-  ogDescription: () => current.value.lesson.resume,
-  ogType: 'website',
+  ogDescription: () => current.value.step.apprendre ?? current.value.lesson.resume,
+  ogType: 'article',
   ogLocale: 'fr_FR',
-  ogSiteName: course.titre,
+  ogSiteName: 'Formations interactives · Zenika',
 });
 </script>
 

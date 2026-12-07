@@ -5,8 +5,8 @@
  * - des nœuds avec des emplacements de pods, pour toutes les scènes qui placent des pods ;
  * - du trafic : des requêtes qui passent par un Service et sont réparties sur des pods.
  */
-import { COL, KEYS } from '@en-mouvement/engine/iso';
-import type { Loop, World } from '@en-mouvement/engine/world';
+import { COL, KEYS } from '@zenika-visual-training/engine/iso';
+import type { Loop, World } from '@zenika-visual-training/engine/world';
 import type {
   BlockShape,
   BlockSpec,
@@ -20,7 +20,7 @@ import type {
   ServerSpec,
   Spec,
   SpecPatch,
-} from '@en-mouvement/engine/types';
+} from '@zenika-visual-training/engine/types';
 
 export const INKC = '#1d1b18';
 export const MUTED = '#6c665a';

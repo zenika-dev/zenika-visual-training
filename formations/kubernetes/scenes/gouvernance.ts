@@ -2,9 +2,9 @@
  * Scène « Gouvernance et sécurité » : RBAC, ServiceAccount, NetworkPolicy, quotas, Pod Security.
  * Une fonction par étape de cours/13-gouvernance.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene, type RichLine } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, K, MUTED, pad, pod, wire } from './lib/board';
 import { API_SERVER_LABEL, apiServer, controlPlane, kubectl } from './lib/control-plane';
 

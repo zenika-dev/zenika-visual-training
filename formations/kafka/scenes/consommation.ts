@@ -5,9 +5,9 @@ import {
   type Legend,
   type Tone,
   type WatchItem,
-} from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
-import { COL } from '@en-mouvement/engine/iso';
+} from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
 import { groupSim, KEYC, type GroupConfig, type GroupSim } from './lib/kit';
 
 const LEG: Legend = [

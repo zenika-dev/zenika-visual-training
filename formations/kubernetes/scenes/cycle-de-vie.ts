@@ -2,9 +2,9 @@
  * Scène « Cycle de vie et sondes » : phases, CrashLoopBackOff, liveness, startup, bonne sonde.
  * Une fonction par étape de cours/03-cycle-de-vie.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, cyl, K, MUTED, pad, pod, script, wire, type Board } from './lib/board';
 
 /** Décor commun : un nœud, son kubelet et un pod. */

@@ -1,5 +1,5 @@
 /* Leçons Markdown et scènes animées de la formation, chargées à la demande. */
-import type { SceneDef } from '@en-mouvement/engine/types';
+import type { SceneDef } from '@zenika-visual-training/engine/types';
 import { defineContent } from '~/utils/course';
 
 export default defineContent({

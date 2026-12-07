@@ -1,5 +1,5 @@
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
 import { createActor, setup } from 'xstate';
 import {
   diagram,

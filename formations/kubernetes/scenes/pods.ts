@@ -2,9 +2,9 @@
  * Scène « Le pod » : conteneurs d'un pod, manifeste, sidecar, initContainers, labels,
  * namespaces, securityContext. Une fonction par étape de cours/02-pods.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { RichLine } from '@en-mouvement/engine/types';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { RichLine } from '@zenika-visual-training/engine/types';
 import { createActor } from 'xstate';
 import {
   board,

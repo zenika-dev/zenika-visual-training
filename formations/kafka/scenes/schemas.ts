@@ -8,8 +8,8 @@ import {
   type Legend,
   type RichLine,
   type WatchItem,
-} from '@en-mouvement/engine/types';
-import { COL, INK } from '@en-mouvement/engine/iso';
+} from '@zenika-visual-training/engine/types';
+import { COL, INK } from '@zenika-visual-training/engine/iso';
 import { cycle, enc, hex, hexLines, avroStr, MUTED, PURPLE_D, ORANGE_D } from './lib/kit';
 
 type Field = 'nom' | 'prenom' | 'telephone_fixe' | 'fax';

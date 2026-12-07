@@ -3,9 +3,9 @@
  * nœuds et kubelet, parcours d'un pod, panne d'un nœud.
  * Une fonction par étape de cours/01-architecture.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene, type Legend } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene, type Legend } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { cluster, COMP, NODES, podColor, type Cluster, type NodeId } from './lib/cluster';
 import { API_SERVER_LABEL } from './lib/control-plane';
 

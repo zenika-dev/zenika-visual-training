@@ -2,9 +2,9 @@
  * Scène « Helm et Kustomize » : copier-coller, chart et values, base et overlays, choix.
  * Une fonction par étape de cours/17-helm-kustomize.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, K, manifest, MUTED, pad, pod, wire, type Board } from './lib/board';
 
 const ENVS = [

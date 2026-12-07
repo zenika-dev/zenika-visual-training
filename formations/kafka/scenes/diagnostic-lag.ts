@@ -1,5 +1,5 @@
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { cycle, groupSim, KEYC, partOf, type GroupSim, type Key } from './lib/kit';
 
 const KEYS = ['nora', 'alice', 'bob', 'hugo'] as const;

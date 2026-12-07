@@ -14,9 +14,9 @@ import {
   type Spec,
   type Target,
   type WatchItem,
-} from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
-import { COL, INK } from '@en-mouvement/engine/iso';
+} from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
+import { COL, INK } from '@zenika-visual-training/engine/iso';
 import {
   KEYC,
   keyColor,

@@ -10,9 +10,9 @@ import {
   type LogSpec,
   type ServerSpec,
   type Spec,
-} from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
-import { COL } from '@en-mouvement/engine/iso';
+} from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
 import { KEYC, keyColor, NULLC, pick, partOf, pad20, cycle, type Key } from './lib/kit';
 
 const K3: readonly Key[] = ['alice', 'chloe', 'gina', 'hugo', 'emma']; // P0 : alice, hugo · P1 : chloe, emma · P2 : gina

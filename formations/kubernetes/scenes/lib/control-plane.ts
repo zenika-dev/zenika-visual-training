@@ -1,4 +1,4 @@
-import type { BlockSpec, CylSpec, PadSpec, ServerSpec } from '@en-mouvement/engine/types';
+import type { BlockSpec, CylSpec, PadSpec, ServerSpec } from '@zenika-visual-training/engine/types';
 import { block, cyl, K, pad, server } from './board';
 
 export const API_SERVER_LABEL = 'kube-apiserver';

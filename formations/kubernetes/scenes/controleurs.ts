@@ -2,9 +2,9 @@
  * Scène « Contrôleurs et réconciliation » : boucle, ReplicaSet, sélecteur, DaemonSet, Job, CronJob.
  * Une fonction par étape de cours/06-controleurs.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, fleet, K, MUTED, nodeRow, type Board, type Fleet } from './lib/board';
 import { API_SERVER_LABEL, apiServer, controlPlane } from './lib/control-plane';
 

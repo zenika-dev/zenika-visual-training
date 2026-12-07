@@ -2,10 +2,10 @@
  * Scène « La réplication » : une partition P0 répliquée sur 3 brokers.
  * Chaque étape du fichier src/cours/05-replication.md a ici une fonction du même id.
  */
-import { defineScene, type WatchItem } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { defineScene, type WatchItem } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
-import { COL } from '@en-mouvement/engine/iso';
+import { COL } from '@zenika-visual-training/engine/iso';
 import {
   BROKERS,
   L,

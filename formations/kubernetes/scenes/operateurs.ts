@@ -2,9 +2,9 @@
  * Scène « CRD et opérateurs » : CRD, opérateur, réconciliation, chemin d'admission.
  * Une fonction par étape de cours/16-operateurs.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene, type RichLine } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, K, manifest, pod, script, wire, type Board } from './lib/board';
 import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 

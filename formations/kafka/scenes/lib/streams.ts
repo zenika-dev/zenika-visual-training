@@ -1,4 +1,4 @@
-import { COL } from '@en-mouvement/engine/iso';
+import { COL } from '@zenika-visual-training/engine/iso';
 import type {
   BlockSpec,
   CardSpec,
@@ -8,8 +8,8 @@ import type {
   LinkSpec,
   RichLine,
   Spec,
-} from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+} from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { assertEvent, createActor, setup } from 'xstate';
 
 /*

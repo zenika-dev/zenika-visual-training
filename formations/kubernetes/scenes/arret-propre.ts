@@ -3,9 +3,9 @@
  * Une fonction par étape de cours/08-arret-propre.md.
  */
 import { createActor, setup as setupMachine } from 'xstate';
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import {
   board,
   card,

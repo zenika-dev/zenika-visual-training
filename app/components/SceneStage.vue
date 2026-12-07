@@ -5,8 +5,8 @@ import { Button } from '@ui-sdk/vue/button';
  * Le moteur ne tourne que dans le navigateur : au pré-rendu, la carte est vide mais a sa taille finale.
  */
 import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
-import { World } from '@en-mouvement/engine/world';
-import type { Control, SceneDef, StageApi, WorldUi } from '@en-mouvement/engine/types';
+import { World } from '@zenika-visual-training/engine/world';
+import type { Control, SceneDef, StageApi, WorldUi } from '@zenika-visual-training/engine/types';
 import type { Lesson, Step } from '../utils/course';
 import { useCourse } from '../composables/useCourse';
 

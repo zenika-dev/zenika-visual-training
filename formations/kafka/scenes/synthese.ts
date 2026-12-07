@@ -8,10 +8,10 @@ import {
   type IconName,
   type LinkSpec,
   type RichLine,
-} from '@en-mouvement/engine/types';
-import type { Timer } from '@en-mouvement/engine/world';
+} from '@zenika-visual-training/engine/types';
+import type { Timer } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
-import { COL, INK } from '@en-mouvement/engine/iso';
+import { COL, INK } from '@zenika-visual-training/engine/iso';
 import { cycle, enc, hex, murmur2, avroOrder, MUTED, PURPLE_D, type Order } from './lib/kit';
 
 const order: Order = { id: 42, client: 'alice', total: 19.9 };

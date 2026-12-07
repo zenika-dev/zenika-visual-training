@@ -1,6 +1,6 @@
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
 import { diagram, journeyPlayer, panel, STREAM_LEGEND, topic, op, window } from './lib/streams';
 

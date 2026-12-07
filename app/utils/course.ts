@@ -11,7 +11,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { marked } from 'marked';
-import type { SceneDef } from '@en-mouvement/engine/types';
+import type { SceneDef } from '@zenika-visual-training/engine/types';
 
 interface CalloutKind {
   cls: 'cle' | 'savoir' | 'attention';

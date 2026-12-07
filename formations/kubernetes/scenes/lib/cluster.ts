@@ -5,9 +5,9 @@
  *
  * Tout passe par l'api-server, comme dans un vrai cluster : les autres composants ne se parlent pas.
  */
-import { COL, KEYS } from '@en-mouvement/engine/iso';
-import type { Loop, World } from '@en-mouvement/engine/world';
-import type { CardSpec, LinkSpec, RichLine, Spec } from '@en-mouvement/engine/types';
+import { COL, KEYS } from '@zenika-visual-training/engine/iso';
+import type { Loop, World } from '@zenika-visual-training/engine/world';
+import type { CardSpec, LinkSpec, RichLine, Spec } from '@zenika-visual-training/engine/types';
 import { K } from './board';
 import { apiServer, controlPlane, etcd, kubectl } from './control-plane';
 

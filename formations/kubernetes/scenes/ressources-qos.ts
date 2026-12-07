@@ -2,8 +2,8 @@
  * Scène « Ressources et QoS » : requests et placement, OOMKilled, throttling CPU, classes de QoS, éviction.
  * Une fonction par étape de cours/04-ressources-qos.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene, type RichLine } from '@en-mouvement/engine/types';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
 import { board, card, comp, K, MUTED, pad, pod, script, wire, WORKLOAD } from './lib/board';
 
 /** Jauge texte : ███░░ 3/5. */

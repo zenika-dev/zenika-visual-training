@@ -1,6 +1,6 @@
 # Consignes du projet
 
-Un seul site Nuxt de formations interactives, généré en statique (SSG) et servi par nginx (image Docker déployée sur Coolify). Adresses : `/` (accueil), `/<formation>` (page d'une formation), `/<formation>/<leçon>/<étape>`.
+Un seul site Nuxt de formations interactives, généré en statique (SSG) et publié sur GitHub Pages. Adresses : `/` (accueil), `/<formation>` (page d'une formation), `/<formation>/<leçon>/<étape>`.
 
 - `app/` : l'application Nuxt (pages, coquille, sommaire, guide, styles Zenika, lecture des leçons Markdown dans `app/utils/course.ts`).
 - `formations/index.ts` : la liste des formations. Chacune a son dossier `formations/<slug>/` : `formation.ts` (`defineFormation`, informations légères lues par l'accueil), `contenu.ts` (`defineContent`, chargé à la demande), des leçons `cours/NN-slug.md` et une scène par leçon dans `scenes/`.

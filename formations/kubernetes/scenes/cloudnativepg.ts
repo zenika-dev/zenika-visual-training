@@ -2,9 +2,9 @@
  * Scène « CloudNativePG » : Cluster, réplication, bascule, sauvegardes, mise à jour.
  * Une fonction par étape de cours/19-cloudnativepg.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
 import { board, card, comp, cyl, K, MUTED, pad, pod, script, wire, type Board } from './lib/board';
 

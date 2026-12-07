@@ -2,9 +2,9 @@
  * Outils partagés par les scènes : clés et couleurs, murmur2, encodages (JSON, Avro),
  * et la simulation de groupe de consumers (leçons consommation et protocole de groupe).
  */
-import { COL, INK } from '@en-mouvement/engine/iso';
-import type { LinkSpec, Seg, Spec, Target } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL, INK } from '@zenika-visual-training/engine/iso';
+import type { LinkSpec, Seg, Spec, Target } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 
 /* ---------- clés de message ---------- */
 export const KEYC = {

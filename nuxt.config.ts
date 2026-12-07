@@ -5,7 +5,7 @@
  *   /<formation>                   page d'une formation : ses leçons
  *   /<formation>/<leçon>/<étape>   une étape animée
  *
- * `nuxt generate` pré-génère une page HTML par adresse ; nginx sert le résultat.
+ * `nuxt generate` pré-génère une page HTML par adresse ; GitHub Pages sert le résultat.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,16 +37,63 @@ export default defineNuxtConfig({
   imports: { autoImport: false },
   components: { dirs: [] },
   css: ['@fontsource-variable/nunito', '~/assets/style.css'],
-  build: { transpile: ['@en-mouvement/engine'] },
+  build: { transpile: ['@zenika-visual-training/engine'] },
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },
       titleTemplate: '%s',
-      meta: [{ name: 'theme-color', content: '#121212' }],
+      meta: [
+        { name: 'theme-color', content: '#121212' },
+        // Seul l'autre en-tête de sécurité qu'une balise <meta> peut remplacer.
+        { name: 'referrer', content: 'strict-origin-when-cross-origin' },
+      ],
     },
   },
   nitro: { preset: 'static' },
-  site: { name: 'Formations interactives · Zenika' },
+  // GitHub Pages redirige /kafka vers /kafka/ : les liens et les URL canoniques gardent le « / » final.
+  experimental: { defaults: { nuxtLink: { trailingSlash: 'append' } } },
+  site: {
+    name: 'Formations interactives · Zenika',
+    description: 'Des formations interactives où chaque notion devient une animation.',
+    defaultLocale: 'fr',
+    trailingSlash: true,
+  },
+  // GitHub Pages ne permet pas d'envoyer d'en-têtes HTTP : la CSP passe dans une balise <meta>,
+  // avec l'empreinte de chaque script calculée à la génération. Les protections serveur
+  // (limite de débit, taille des requêtes, CORS…) n'ont pas de sens pour un site statique.
+  security: {
+    nonce: false,
+    removeLoggers: false,
+    sri: true,
+    ssg: { meta: true, hashScripts: true, hashStyles: false, exportToPresets: false },
+    rateLimiter: false,
+    requestSizeLimiter: false,
+    xssValidator: false,
+    corsHandler: false,
+    allowedMethodsRestricter: false,
+    headers: {
+      contentSecurityPolicy: {
+        'default-src': ["'self'"],
+        'base-uri': ["'none'"],
+        'connect-src': ["'self'"],
+        'font-src': ["'self'"],
+        'form-action': ["'none'"],
+        'img-src': ["'self'", 'data:'],
+        'manifest-src': ["'self'"],
+        'media-src': ["'self'"],
+        'object-src': ["'none'"],
+        'script-src': ["'self'", "'strict-dynamic'"],
+        'script-src-attr': ["'none'"],
+        // Vue et GSAP posent des attributs style : les styles inline restent permis.
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'worker-src': ["'self'"],
+      },
+    },
+  },
+  sitemap: { zeroRuntime: true },
+  // Un robots.txt n'est lu qu'à la racine du domaine : sous /zenika-visual-training/ il serait ignoré.
+  // Le module garde les balises <meta name="robots"> de chaque page.
+  robots: { robotsTxt: false },
   ogImage: {
     zeroRuntime: true,
     defaults: { width: 1200, height: 630 },
@@ -71,6 +118,10 @@ export default defineNuxtConfig({
     },
   },
   modules: [
+    'nuxt-security',
+    '@nuxtjs/robots',
+    '@nuxtjs/sitemap',
+    'nuxt-seo-utils',
     'nuxt-og-image',
     'nuxt-jsonld',
     (_options, nuxt) => {

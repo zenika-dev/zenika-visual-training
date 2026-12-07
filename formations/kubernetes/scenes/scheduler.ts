@@ -2,9 +2,9 @@
  * Scène « Le scheduler en action » : filtrage et score, affinité, taints, zones, préemption.
  * Une fonction par étape de cours/05-scheduler.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import {
   board,
   comp,

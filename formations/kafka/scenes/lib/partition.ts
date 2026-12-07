@@ -3,9 +3,9 @@
  * producer (acks, min.insync.replicas), followers qui fetchent le leader, high watermark, ISR,
  * consumer, pannes, élection par le contrôleur.
  */
-import { COL, KEYS } from '@en-mouvement/engine/iso';
-import type { LinkSpec, Spec } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL, KEYS } from '@zenika-visual-training/engine/iso';
+import type { LinkSpec, Spec } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { cycle } from './kit';
 
 export type BrokerId = 'b1' | 'b2' | 'b3';

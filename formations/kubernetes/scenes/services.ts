@@ -2,9 +2,9 @@
  * Scène « Services et réseau » : ClusterIP, DNS, readiness, NodePort/LoadBalancer, Ingress, Gateway API.
  * Une fonction par étape de cours/09-services.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene, type RichLine } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import {
   board,
   card,

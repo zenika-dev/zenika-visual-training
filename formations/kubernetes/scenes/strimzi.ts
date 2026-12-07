@@ -2,9 +2,9 @@
  * Scène « Strimzi » : opérateurs, topics et utilisateurs, rolling update, Cruise Control, clients.
  * Une fonction par étape de cours/20-strimzi.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
 import { rebalanceMachine } from './strimzi/rebalance-machine';
 import {

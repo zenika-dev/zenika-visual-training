@@ -2,9 +2,9 @@
  * Scène « Autoscaling piloté par les événements » : limites du HPA, ScaledObject, scale to zero, ScaledJob.
  * Une fonction par étape de cours/15-keda.md.
  */
-import { COL } from '@en-mouvement/engine/iso';
-import { defineScene } from '@en-mouvement/engine/types';
-import type { World } from '@en-mouvement/engine/world';
+import { COL } from '@zenika-visual-training/engine/iso';
+import { defineScene } from '@zenika-visual-training/engine/types';
+import type { World } from '@zenika-visual-training/engine/world';
 import { board, card, comp, K, MUTED, pod, server, wire, type Board } from './lib/board';
 
 const gauge = (v: number, max: number, n = 12): string => {
