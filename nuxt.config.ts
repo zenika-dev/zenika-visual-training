@@ -90,6 +90,8 @@ export default defineNuxtConfig({
       },
     },
   },
+  // En dev, Vite injecte ses propres scripts (client HMR, modules non regroupés) : pas de CSP.
+  $development: { security: { enabled: false } },
   sitemap: { zeroRuntime: true },
   // Un robots.txt n'est lu qu'à la racine du domaine : sous /zenika-visual-training/ il serait ignoré.
   // Le module garde les balises <meta name="robots"> de chaque page.
