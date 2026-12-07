@@ -31,7 +31,8 @@ function siteRoutes(rootDir: string): string[] {
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
-  devtools: { enabled: false },
+  // Nuxt DevTools : panneau d'inspection dans le navigateur, uniquement avec `pnpm dev`.
+  devtools: { enabled: true },
   ssr: true,
   // Imports explicites partout : le code reste lisible et analysable sans magie.
   imports: { autoImport: false },
@@ -92,6 +93,9 @@ export default defineNuxtConfig({
   },
   // En dev, Vite injecte ses propres scripts (client HMR, modules non regroupés) : pas de CSP.
   $development: { security: { enabled: false } },
+  // Les balises twitter:* sont dépréciées par unhead : X lit les balises Open Graph.
+  // Ce réglage vaut aussi pour nuxt-og-image.
+  seo: { automaticTwitterTags: false },
   sitemap: { zeroRuntime: true },
   // Un robots.txt n'est lu qu'à la racine du domaine : sous /zenika-visual-training/ il serait ignoré.
   // Le module garde les balises <meta name="robots"> de chaque page.
@@ -99,7 +103,6 @@ export default defineNuxtConfig({
   ogImage: {
     zeroRuntime: true,
     defaults: { width: 1200, height: 630 },
-    includeTwitter: true,
   },
   typescript: {
     strict: true,
