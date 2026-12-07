@@ -56,21 +56,73 @@ export default defineScene({
       )
         .wire(wire('alice', 'api'), wire('api', 'rb'), wire('api', 'web'))
         .draw(true);
-      const reqs: readonly [string, boolean][] = [
-        ['get pods', true],
-        ['logs web', true],
-        ['delete pod web', false],
-        ['get secrets', false],
+      // requête, réponse attendue si autorisée
+      const reqs: readonly [string, boolean, string][] = [
+        ['get pods', true, 'web Running'],
+        ['logs web', true, 'GET / 200…'],
+        ['delete pod web', false, ''],
+        ['get secrets', false, ''],
       ];
       let i = 0;
-      w.every(
-        2400,
-        () => {
-          const [text, ok] = reqs[i++ % reqs.length] ?? ['get pods', true];
-          ask(w, 'alice', 'api', text, ok, () => {
-            w.fly('api', 'rb', { kind: 'req', color: COL.yellow, dur: 0.4, pop: false });
-            if (ok) w.after(400, () => w.pulse('web'));
+      const run = (text: string, ok: boolean, result: string): void => {
+        // 3. réponse finale à alice
+        const reply = (): void => {
+          w.fly('api', 'alice', {
+            kind: 'ack',
+            color: ok ? COL.green : COL.red,
+            text: ok ? result : '403',
+            dur: 0.7,
           });
+        };
+        // 2b. autorisé : l'api-server va chercher la ressource, puis répond
+        const fetch = (): void => {
+          w.fly('api', 'web', {
+            kind: 'req',
+            color: K.req,
+            dur: 0.6,
+            onArrive: () => {
+              w.pulse('web');
+              w.fly('web', 'api', { kind: 'ack', color: COL.green, dur: 0.6, onArrive: reply });
+            },
+          });
+        };
+        // 2. l'api-server demande au RBAC si le verbe est accordé
+        const check = (): void => {
+          w.fly('api', 'rb', {
+            kind: 'req',
+            color: COL.yellow,
+            text: 'accordé ?',
+            dur: 0.5,
+            onArrive: () => {
+              w.fly('rb', 'api', {
+                kind: 'ack',
+                color: ok ? COL.green : COL.red,
+                dur: 0.5,
+                onArrive: () => {
+                  w.flash('api', ok ? 'autorisé' : '403 Forbidden', ok ? COL.green : COL.pink, {
+                    ms: 1100,
+                  });
+                  if (ok) fetch();
+                  else reply();
+                },
+              });
+            },
+          });
+        };
+        // 1. alice envoie sa requête
+        w.fly('alice', 'api', {
+          kind: 'req',
+          color: K.req,
+          text,
+          dur: 0.8,
+          onArrive: check,
+        });
+      };
+      w.every(
+        4200,
+        () => {
+          const [text, ok, result] = reqs[i++ % reqs.length] ?? ['get pods', true, ''];
+          run(text, ok, result);
         },
         500,
       );
