@@ -54,6 +54,8 @@ export default defineNuxtConfig({
   // GitHub Pages redirige /kafka vers /kafka/ : les liens et les URL canoniques gardent le « / » final.
   experimental: { defaults: { nuxtLink: { trailingSlash: 'append' } } },
   site: {
+    // Origine publique ; le workflow Pages la fournit aussi via NUXT_SITE_URL.
+    url: 'https://zenika-dev.github.io',
     name: 'Formations interactives · Zenika',
     description: 'Des formations interactives où chaque notion devient une animation.',
     defaultLocale: 'fr',
