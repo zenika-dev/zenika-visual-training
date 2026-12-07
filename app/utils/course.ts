@@ -10,8 +10,15 @@
  *   Texte en Markdown, encadrés > [!TIP] / > [!NOTE] / > [!WARNING]
  */
 import { parse as parseYaml } from 'yaml';
-import { marked } from 'marked';
+import { Marked } from 'marked';
+import { markedHighlight } from 'marked-highlight';
+import hljs from 'highlight.js/lib/core';
+import bash from 'highlight.js/lib/languages/bash';
+import java from 'highlight.js/lib/languages/java';
+import properties from 'highlight.js/lib/languages/properties';
+import yaml from 'highlight.js/lib/languages/yaml';
 import type { SceneDef } from '@zenika-visual-training/engine/types';
+import { EMPTY_GLOSSAIRE, type Glossaire } from './glossary';
 
 interface CalloutKind {
   cls: 'cle' | 'savoir' | 'attention';
@@ -20,6 +27,20 @@ interface CalloutKind {
 export interface Callout extends CalloutKind {
   html: string;
 }
+
+// Coloration des blocs de code : seuls les langages utilisés dans les cours sont chargés.
+hljs.registerLanguage('bash', bash);
+hljs.registerLanguage('java', java);
+hljs.registerLanguage('properties', properties);
+hljs.registerLanguage('yaml', yaml);
+const marked = new Marked(
+  markedHighlight({
+    emptyLangClass: 'hljs',
+    langPrefix: 'hljs language-',
+    highlight: (code, lang) =>
+      hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : code,
+  }),
+);
 
 const NOTE: CalloutKind = { cls: 'savoir', titre: 'Bon à savoir' };
 const CALLOUTS: Readonly<Record<string, CalloutKind>> = {
@@ -253,11 +274,14 @@ export interface ContentDef {
   fichiers: Readonly<Record<string, string>>;
   /** `import.meta.glob<SceneDef>('./scenes/*.ts', { import: 'default' })` */
   scenes: Readonly<Record<string, SceneLoader>>;
+  /** Fiches ouvertes au clic sur les éléments des scènes. */
+  glossaire?: Glossaire;
 }
 
 export interface Content {
   lessons: readonly Lesson[];
   totalSteps: number;
+  glossaire: Glossaire;
   /** Charge la scène d'une leçon (côté navigateur uniquement). */
   loadScene(name: string): Promise<SceneDef | undefined>;
 }
@@ -277,6 +301,7 @@ export function defineContent(def: ContentDef): Content {
   return {
     lessons,
     totalSteps: lessons.reduce((n, l) => n + l.steps.length, 0),
+    glossaire: def.glossaire ?? EMPTY_GLOSSAIRE,
     async loadScene(name) {
       const load = loaders.get(name);
       return load ? await load() : undefined;

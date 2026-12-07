@@ -429,6 +429,13 @@ export class World {
     if (s.type === 'log') this.drawLog(s.id, true);
     return e;
   }
+  /** Associe une fiche explicative à une entité ; par défaut, la clé `info` de sa spec. */
+  private infoOf: (s: Spec) => string | null = (s) => s.info ?? null;
+  /** L'application fournit sa règle (glossaire de la formation). Les entités déjà dessinées suivent. */
+  setInfoResolver(resolve: (s: Spec) => string | null): void {
+    this.infoOf = resolve;
+    for (const e of this.ents.values()) this.render(e);
+  }
   /** Modifie une entité existante (sans effet si elle n'existe pas). */
   set(id: string, patch: SpecPatch): void {
     const e = this.ents.get(id);
@@ -503,6 +510,12 @@ export class World {
     e.body.replaceChildren();
     drawShape(e.body, s);
     e.g.classList.toggle('down', Boolean(s.down));
+    // élément cliquable : la forme et son étiquette ouvrent la même fiche
+    const info = this.infoOf(s);
+    for (const node of [e.g, e.lg]) {
+      if (info) node.dataset['info'] = info;
+      else delete node.dataset['info'];
+    }
     e.lg.replaceChildren();
     const lgi = el('g', {}, e.lg);
     e.lgi = lgi;

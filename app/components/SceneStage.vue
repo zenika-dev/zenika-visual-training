@@ -4,11 +4,14 @@ import { Button } from '@ui-sdk/vue/button';
  * La scène animée : métriques, SVG isométrique, contrôles, vitesse.
  * Le moteur ne tourne que dans le navigateur : au pré-rendu, la carte est vide mais a sa taille finale.
  */
-import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { NuxtLink } from '#components';
 import { World } from '@zenika-visual-training/engine/world';
 import type { Control, SceneDef, StageApi, WorldUi } from '@zenika-visual-training/engine/types';
 import type { Lesson, Step } from '../utils/course';
 import { useCourse } from '../composables/useCourse';
+import type { Fiche } from '../utils/glossary';
+import { stepPath } from '../utils/paths';
 
 const props = defineProps<{ lesson: Lesson; step: Step }>();
 const course = useCourse();
@@ -19,7 +22,40 @@ const ui = ref<WorldUi>({ metrics: [], controls: [], legend: null, tick: 0 });
 const paused = ref(false);
 const speed = ref(1);
 const dragging = ref(false);
-let drag: { id: number; x: number; y: number } | null = null;
+/** Glissement en cours ; `info` est la fiche de l'élément saisi, ouverte si on n'a pas bougé. */
+let drag: { id: number; x: number; y: number; x0: number; y0: number; info: string | null } | null =
+  null;
+const stage = ref<HTMLElement | null>(null);
+const fiche = shallowRef<{ f: Fiche; x: number; y: number } | null>(null);
+const FICHE_W = 280;
+/** Lien vers la leçon qui détaille l'élément, sauf si c'est la leçon affichée. */
+const ficheLesson = computed(() => {
+  const slug = fiche.value?.f.lecon;
+  if (!slug || slug === props.lesson.slug) return null;
+  const lesson = course.lessons.find((l) => l.slug === slug);
+  return lesson ? { titre: lesson.titre, to: stepPath(course, lesson, 0) } : null;
+});
+function openFiche(key: string, clientX: number, clientY: number): void {
+  const f = course.glossaire.fiche(key);
+  const box = stage.value?.getBoundingClientRect();
+  if (!f || !box) return;
+  const x = Math.min(Math.max(clientX - box.left - FICHE_W / 2, 8), box.width - FICHE_W - 8);
+  const below = clientY - box.top < box.height / 2;
+  fiche.value = { f, x, y: below ? clientY - box.top + 14 : clientY - box.top - 14 };
+  if (hint.value) {
+    hint.value = false;
+    localStorage.setItem(HINT_KEY, 'vu');
+  }
+}
+/** L'invitation à cliquer disparaît dès la première fiche ouverte (mémorisé dans le navigateur). */
+const HINT_KEY = 'zenika-visual-training-fiches';
+const hint = ref(false);
+function closeFiche(): void {
+  fiche.value = null;
+}
+function closeOnEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && fiche.value) closeFiche();
+}
 const SPEEDS = [0.5, 1, 2] as const;
 const current = shallowRef<SceneDef | undefined>(undefined);
 const scene = (): SceneDef | undefined => current.value;
@@ -55,10 +91,14 @@ function setSpeed(k: number): void {
   world.value?.setSpeed(k);
 }
 function startPan(event: PointerEvent): void {
-  if (event.button !== 0 || drag || !svg.value) return;
+  if (event.button !== 0 || !svg.value) return;
+  const target = event.target instanceof Element ? event.target : null;
+  const info = target?.closest<SVGElement>('[data-info]')?.dataset['info'] ?? null;
+  closeFiche();
   svg.value.focus();
   svg.value.setPointerCapture(event.pointerId);
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  const { clientX: x, clientY: y } = event;
+  drag = { id: event.pointerId, x, y, x0: x, y0: y, info };
   dragging.value = true;
 }
 function movePan(event: PointerEvent): void {
@@ -69,8 +109,11 @@ function movePan(event: PointerEvent): void {
 }
 function stopPan(event: PointerEvent): void {
   if (drag?.id !== event.pointerId) return;
+  const { x, y, x0, y0, info } = drag;
   drag = null;
   dragging.value = false;
+  // un clic sans glissement sur un élément ouvre sa fiche
+  if (info && Math.hypot(x - x0, y - y0) < 5) openFiche(info, x, y);
 }
 function wheelZoom(event: WheelEvent): void {
   const w = world.value;
@@ -118,10 +161,14 @@ const reportLoadError = (e: unknown): void => {
 onMounted(() => {
   if (!svg.value) return;
   world.value = new World(svg.value);
+  world.value.setInfoResolver((spec) => course.glossaire.resolve(spec));
   ui.value = world.value.ui;
+  window.addEventListener('keydown', closeOnEscape);
+  hint.value = localStorage.getItem(HINT_KEY) === null;
   load().catch(reportLoadError);
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', closeOnEscape);
   world.value?.destroy();
 });
 watch(
@@ -133,6 +180,7 @@ watch(
 watch(
   () => props.step.id,
   () => {
+    closeFiche();
     if (current.value) run();
   },
 );
@@ -154,7 +202,7 @@ watch(
         </Button>
       </div>
     </div>
-    <div class="stage">
+    <div ref="stage" class="stage">
       <svg
         ref="svg"
         class="world"
@@ -164,10 +212,34 @@ watch(
         aria-label="Grille de la simulation. Utiliser les flèches pour déplacer la vue."
         @pointerdown="startPan"
         @pointermove="movePan"
+        @pointerup="stopPan"
+        @pointercancel="stopPan"
         @lostpointercapture="stopPan"
         @wheel="wheelZoom"
         @keydown="panFromKeyboard"
       ></svg>
+      <aside
+        v-if="fiche"
+        class="fiche"
+        :class="{ 'fiche--up': fiche.y > (stage?.clientHeight ?? 0) / 2 }"
+        :style="{ left: fiche.x + 'px', top: fiche.y + 'px', width: FICHE_W + 'px' }"
+        role="dialog"
+        :aria-label="fiche.f.titre"
+      >
+        <header class="fiche__head">
+          <strong>{{ fiche.f.titre }}</strong>
+          <button class="fiche__close" type="button" aria-label="Fermer" @click="closeFiche">
+            ×
+          </button>
+        </header>
+        <p class="fiche__text" v-html="fiche.f.html"></p>
+        <NuxtLink v-if="ficheLesson" class="fiche__more" :to="ficheLesson.to">
+          {{ ficheLesson.titre }} →
+        </NuxtLink>
+      </aside>
+      <p v-if="hint && !fiche" class="stage-hint">
+        Cliquez sur un élément pour savoir à quoi il sert
+      </p>
     </div>
     <div class="stage-foot">
       <div class="legend">

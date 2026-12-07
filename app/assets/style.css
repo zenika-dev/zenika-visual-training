@@ -799,6 +799,75 @@ kbd {
   font-size: 11px;
 }
 
+/* Éléments de scène qui ont une fiche : cliquables */
+.world [data-info] {
+  cursor: pointer;
+}
+.world .ent[data-info]:hover {
+  filter: drop-shadow(0 0 5px rgba(141, 135, 236, 0.85));
+}
+.fiche {
+  position: absolute;
+  z-index: 5;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 12px 32px rgba(18, 18, 18, 0.16);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: fiche-in 0.18s var(--out);
+}
+.fiche--up {
+  transform: translateY(-100%);
+}
+@keyframes fiche-in {
+  from {
+    opacity: 0;
+  }
+}
+.fiche__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+.fiche__close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fiche__text {
+  margin: 0;
+  color: var(--text);
+}
+.fiche__text code {
+  font-size: 12px;
+}
+.fiche__more {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--violet-light);
+  font-weight: 700;
+  text-decoration: none;
+}
+.stage-hint {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
 .stage-foot {
   display: flex;
   align-items: center;
@@ -1076,6 +1145,38 @@ kbd {
   border: 0;
   background: none;
   font-size: inherit;
+}
+/* Coloration syntaxique (highlight.js), aux couleurs du site */
+.prose .hljs-keyword,
+.prose .hljs-built_in,
+.prose .hljs-literal {
+  color: var(--violet-light);
+  font-weight: 600;
+}
+.prose .hljs-type,
+.prose .hljs-title.class_ {
+  color: #0f7b8a;
+}
+.prose .hljs-string,
+.prose .hljs-regexp {
+  color: #2f7d3b;
+}
+.prose .hljs-number {
+  color: #b45309;
+}
+.prose .hljs-comment,
+.prose .hljs-meta {
+  color: var(--muted);
+  font-style: italic;
+}
+.prose .hljs-attr,
+.prose .hljs-attribute,
+.prose .hljs-variable,
+.prose .hljs-params {
+  color: var(--red-light);
+}
+.prose .hljs-title.function_ {
+  color: #1d4ed8;
 }
 .callout {
   border: 1px solid var(--line);

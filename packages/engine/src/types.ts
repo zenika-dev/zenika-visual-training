@@ -38,6 +38,8 @@ interface BaseSpec {
   delay?: number;
   /** Ajustement de l'ordre de dessin. */
   depth?: number;
+  /** Clé de la fiche explicative ouverte au clic (glossaire de la formation). */
+  info?: string | null;
 }
 
 export type BlockShape = 'hexagon' | 'octagon' | 'capsule' | 'cylinder';
