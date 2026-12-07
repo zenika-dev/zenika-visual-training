@@ -176,122 +176,219 @@ export default defineScene({
     },
 
     networkpolicy(w) {
-      // Une appli 3 tiers et un pod indésirable venu d'un autre namespace.
-      // On ajoute les politiques une à une et on regarde chaque flux passer ou être bloqué.
+      // Sans NetworkPolicy, tout pod joint tout pod. Un câble vers un pod crée une politique
+      // qui le vise : il n'accepte plus que les sources câblées. deny-all ferme les autres.
       const b = board(w);
-      // 0 : aucune politique · 1 : deny all · 2 : + front → back · 3 : + back → db
-      let level = 0;
-      const flows: readonly { from: string; to: string; text: string; wanted: boolean }[] = [
-        { from: 'front', to: 'back', text: 'front → back :8080', wanted: true },
-        { from: 'back', to: 'db', text: 'back → db :5432', wanted: true },
-        { from: 'intrus', to: 'db', text: 'intrus → db', wanted: false },
-        { from: 'intrus', to: 'back', text: 'intrus → back', wanted: false },
+      const inside = ['front', 'back', 'db'] as const;
+      const port: Record<string, string> = { front: '80', back: '8080', db: '5432' };
+      const cables = new Set<string>(); // "from>to"
+      let source: string | null = null;
+      let denyAll = false;
+      let touched = false;
+      let intrusions = 0;
+      const attempts: readonly { from: string; to: string; wanted: boolean }[] = [
+        { from: 'front', to: 'back', wanted: true },
+        { from: 'intrus', to: 'db', wanted: false },
+        { from: 'back', to: 'db', wanted: true },
+        { from: 'front', to: 'db', wanted: false },
+        { from: 'intrus', to: 'back', wanted: false },
       ];
-      const allowed = (f: (typeof flows)[number]): boolean => {
-        if (level === 0) return true; // sans politique, tout pod joint tout pod
-        if (f.from === 'front' && f.to === 'back') return level >= 2;
-        if (f.from === 'back' && f.to === 'db') return level >= 3;
-        return false; // deny all : tout ce qui n'est pas listé est bloqué
+      const sourcesOf = (to: string): string[] =>
+        [...cables].filter((c) => c.endsWith('>' + to)).map((c) => c.split('>')[0] ?? '');
+      /** Règle Kubernetes : pod visé par une politique → seulement ses sources ; sinon tout entre. */
+      const open = (from: string, to: string): boolean => {
+        const src = sourcesOf(to);
+        if (src.length) return src.includes(from);
+        return !denyAll;
       };
-      const ingress = (id: string): string | null => {
-        if (level === 0) return null;
-        if (id === 'back' && level >= 2) return 'entrée : front';
-        if (id === 'db' && level >= 3) return 'entrée : back';
-        return 'entrée : aucune';
+      const sel = (id: string): string =>
+        id === 'intrus' ? 'namespace test, app: intrus' : `app: ${id}`;
+      const yaml = (): RichLine[] => {
+        const lines: RichLine[] = [];
+        if (denyAll)
+          lines.push([
+            ['deny-all', '#1d1b18', true],
+            ['  podSelector: {}', MUTED],
+          ]);
+        for (const to of inside) {
+          const from = sourcesOf(to);
+          if (!from.length) continue;
+          lines.push([
+            [`${to}-ingress`, COL.greenD, true],
+            [`  podSelector: app: ${to}`, MUTED],
+          ]);
+          for (const f of from)
+            lines.push([
+              ['  from: ', MUTED],
+              [sel(f), '#1d1b18'],
+              [`  port ${port[to] ?? ''}`, MUTED],
+            ]);
+        }
+        return lines.length ? lines : [[['aucune : tout pod joint tout pod', COL.red]]];
+      };
+      const badge = (id: string): string => {
+        const from = sourcesOf(id);
+        if (from.length) return 'entrée : ' + from.join(', ');
+        return denyAll ? 'fermé' : 'ouvert à tous';
       };
       const draw = (): void => {
         const tier = (id: string, x: number, color: string): ReturnType<typeof pod> => {
-          const rule = ingress(id);
+          const text = badge(id);
           return pod(id, x, -1, color, {
-            label: id,
+            label: source === id ? `${id} · source` : id,
             scale: 1.4,
-            badge: rule,
-            badgeFill: rule === 'entrée : aucune' ? COL.pink : COL.green,
+            badge: text,
+            badgeFill:
+              text === 'fermé' ? COL.pink : text === 'ouvert à tous' ? COL.yellow : COL.green,
           });
         };
         b.put(
-          pad('ns', -9, -4, 20, 6.5, 'namespace boutique', {
-            color: level ? '#fdf1f3' : '#f7f6f9',
-          }),
+          pad(
+            'ns',
+            -9,
+            -4,
+            20,
+            6.5,
+            denyAll ? 'namespace boutique · deny-all : fermé par défaut' : 'namespace boutique',
+            { color: denyAll ? '#fdf1f3' : '#f7f6f9' },
+          ),
           tier('front', -6.5, K.v1),
           tier('back', 0, K.v2),
           tier('db', 6.5, K.v3),
           pad('ns2', -9, 6, 7, 4.5, 'namespace test'),
-          pod('intrus', -6.5, 7.5, '#d9d2c3', { label: 'pod compromis', scale: 1.2 }),
+          pod('intrus', -6.5, 7.5, '#d9d2c3', {
+            label: source === 'intrus' ? 'pod compromis · source' : 'pod compromis',
+            scale: 1.2,
+          }),
           card(
-            'np',
-            0,
+            'how',
+            -2,
             -13,
-            'Flux',
-            flows.map((f): RichLine => {
-              const ok = allowed(f);
-              return [
-                [ok ? '✓ ' : '✗ ', ok === f.wanted ? COL.greenD : COL.red, true],
-                [f.text, '#1d1b18'],
-                [ok ? '' : '  bloqué', MUTED],
-              ];
-            }),
-            { w: 250 },
+            source ? `Source : ${source}` : 'Tirer un câble',
+            source
+              ? [
+                  [['cliquez le pod cible', '#1d1b18', true]],
+                  [['ou re-cliquez la source pour annuler', MUTED]],
+                ]
+              : [
+                  [['1. cliquez le pod qui appelle', '#1d1b18']],
+                  [['2. cliquez le pod appelé', '#1d1b18']],
+                  [['re-tirer un câble existant le débranche', MUTED]],
+                ],
+            { w: 260 },
           ),
-          card(
-            'pol',
-            13,
-            -7,
-            'NetworkPolicies du namespace',
-            [
-              level === 0 ? [['aucune : tout est ouvert', COL.red]] : 'deny-all : aucune entrée',
-              level >= 2 ? 'back-depuis-front' : [['—', MUTED]],
-              level >= 3 ? 'db-depuis-back' : [['—', MUTED]],
-            ],
-            { w: 250 },
-          ),
-        ).draw();
+          card('yaml', 14, -8, 'NetworkPolicies', yaml(), { w: 340 }),
+        );
+        for (const from of ['front', 'back', 'db', 'intrus'])
+          for (const to of inside) {
+            const id = `${from}>${to}`;
+            if (cables.has(id))
+              b.wire(
+                wire(from, to, {
+                  thick: true,
+                  color: from === 'intrus' ? COL.red : COL.green,
+                  label: ':' + (port[to] ?? ''),
+                }),
+              );
+            else b.unwire(id);
+          }
+        b.draw();
       };
+      const toggle = (from: string, to: string): void => {
+        const id = `${from}>${to}`;
+        const adding = !cables.has(id);
+        if (adding) cables.add(id);
+        else cables.delete(id);
+        w.pulse(to);
+        w.flash(to, badge(to), adding ? COL.green : '#fff', { ms: 1500 });
+      };
+      w.onPick(['front', 'back', 'db', 'intrus'], (id) => {
+        touched = true;
+        if (!source) {
+          source = id;
+          w.pulse(id);
+        } else if (source === id) {
+          source = null;
+        } else if (id === 'intrus') {
+          w.flash(id, 'hors du namespace : pas protégé ici', '#fff', { ms: 1400 });
+          source = null;
+        } else {
+          toggle(source, id);
+          source = null;
+        }
+        draw();
+      });
       draw();
       b.draw(true);
       let i = 0;
       w.every(
         1500,
         () => {
-          const f = flows[i++ % flows.length];
-          if (!f) return;
-          const pass = allowed(f);
-          w.fly(f.from, f.to, {
+          const a = attempts[i++ % attempts.length];
+          if (!a) return;
+          const pass = open(a.from, a.to);
+          w.fly(a.from, a.to, {
             kind: 'req',
-            color: f.wanted ? K.req : COL.red,
-            text: f.text,
+            color: a.wanted ? K.req : COL.red,
+            text: `${a.from} → ${a.to}`,
             dur: 1,
             ...(pass ? {} : { failAt: 0.75 }),
             onArrive: () => {
-              if (!f.wanted) w.flash(f.to, 'atteint !', COL.pink, { ms: 800 });
+              if (a.from === 'intrus') {
+                intrusions++;
+                w.flash(a.to, 'intrusion !', COL.pink, { ms: 900 });
+              }
             },
           });
-          if (!pass) w.after(800, () => w.flash(f.to, 'bloqué', '#fff', { ms: 700 }));
+          if (!pass) w.after(800, () => w.flash(a.to, 'bloqué', '#fff', { ms: 600 }));
         },
         600,
       );
-      let manual = false;
-      const set = (n: number): void => {
-        level = n;
+      // démonstration : un premier câble tiré tout seul, tant qu'on n'a pas cliqué
+      w.after(6000, () => {
+        if (touched) return;
+        toggle('front', 'back');
         draw();
-      };
-      // déroulé automatique, une fois, tant qu'on n'a pas cliqué
-      w.after(6500, () => manual || set(1));
-      w.after(13000, () => manual || set(2));
-      w.after(19500, () => manual || set(3));
-      const pick = (n: number) => (): void => {
-        manual = true;
-        set(n);
-      };
+      });
       w.controls([
-        { label: 'aucune politique', on: () => level === 0, fn: pick(0) },
-        { label: 'deny all', on: () => level === 1, fn: pick(1) },
-        { label: '+ front → back', on: () => level === 2, fn: pick(2) },
-        { label: '+ back → db', on: () => level === 3, fn: pick(3) },
+        {
+          label: 'deny-all',
+          on: () => denyAll,
+          fn: () => {
+            touched = true;
+            denyAll = !denyAll;
+            for (const id of inside) if (!sourcesOf(id).length) w.pulse(id);
+            draw();
+          },
+        },
+        // les mêmes câbles, par boutons, comme dans les autres schémas
+        ...attempts.map((a) => ({
+          label: `${a.from === 'intrus' ? 'pod compromis' : a.from} → ${a.to}`,
+          on: () => cables.has(`${a.from}>${a.to}`),
+          danger: !a.wanted,
+          fn: () => {
+            touched = true;
+            source = null;
+            toggle(a.from, a.to);
+            draw();
+          },
+        })),
+      ]);
+      w.watch([
+        [
+          'legit',
+          'Flux légitimes qui passent',
+          () => {
+            const n = Number(open('front', 'back')) + Number(open('back', 'db'));
+            return [`${n} / 2`, n === 2 ? 'good' : 'warn'];
+          },
+        ],
+        ['intr', 'Intrusions réussies', () => [intrusions, intrusions ? 'bad' : 'good']],
       ]);
       w.legend([
         [K.req, 'flux légitime'],
         [COL.red, 'flux non voulu'],
+        [COL.green, 'câble = flux autorisé'],
       ]);
     },
 

@@ -23,8 +23,15 @@ const paused = ref(false);
 const speed = ref(1);
 const dragging = ref(false);
 /** Glissement en cours ; `info` est la fiche de l'élément saisi, ouverte si on n'a pas bougé. */
-let drag: { id: number; x: number; y: number; x0: number; y0: number; info: string | null } | null =
-  null;
+let drag: {
+  id: number;
+  x: number;
+  y: number;
+  x0: number;
+  y0: number;
+  info: string | null;
+  pick: string | null;
+} | null = null;
 const stage = ref<HTMLElement | null>(null);
 const fiche = shallowRef<{ f: Fiche; x: number; y: number } | null>(null);
 const FICHE_W = 280;
@@ -94,11 +101,12 @@ function startPan(event: PointerEvent): void {
   if (event.button !== 0 || !svg.value) return;
   const target = event.target instanceof Element ? event.target : null;
   const info = target?.closest<SVGElement>('[data-info]')?.dataset['info'] ?? null;
+  const pick = target?.closest<SVGElement>('[data-pick]')?.dataset['pick'] ?? null;
   closeFiche();
   svg.value.focus();
   svg.value.setPointerCapture(event.pointerId);
   const { clientX: x, clientY: y } = event;
-  drag = { id: event.pointerId, x, y, x0: x, y0: y, info };
+  drag = { id: event.pointerId, x, y, x0: x, y0: y, info, pick };
   dragging.value = true;
 }
 function movePan(event: PointerEvent): void {
@@ -109,11 +117,13 @@ function movePan(event: PointerEvent): void {
 }
 function stopPan(event: PointerEvent): void {
   if (drag?.id !== event.pointerId) return;
-  const { x, y, x0, y0, info } = drag;
+  const { x, y, x0, y0, info, pick } = drag;
   drag = null;
   dragging.value = false;
-  // un clic sans glissement sur un élément ouvre sa fiche
-  if (info && Math.hypot(x - x0, y - y0) < 5) openFiche(info, x, y);
+  if (Math.hypot(x - x0, y - y0) >= 5) return;
+  // un clic sans glissement : d'abord l'action de la scène, sinon la fiche
+  if (pick && world.value?.pick(pick)) return;
+  if (info) openFiche(info, x, y);
 }
 function wheelZoom(event: WheelEvent): void {
   const w = world.value;

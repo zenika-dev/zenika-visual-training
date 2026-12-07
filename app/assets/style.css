@@ -799,9 +799,13 @@ kbd {
   font-size: 11px;
 }
 
-/* Éléments de scène qui ont une fiche : cliquables */
-.world [data-info] {
+/* Éléments de scène qui ont une fiche, ou que la scène rend cliquables */
+.world [data-info],
+.world [data-pick] {
   cursor: pointer;
+}
+.world .ent[data-pick]:hover {
+  filter: drop-shadow(0 0 6px rgba(240, 180, 60, 0.95));
 }
 .world .ent[data-info]:hover {
   filter: drop-shadow(0 0 5px rgba(141, 135, 236, 0.85));

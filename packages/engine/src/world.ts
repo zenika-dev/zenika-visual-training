@@ -241,6 +241,21 @@ export class World {
     this.cleanups.add(cleanup);
   }
 
+  /** Entités que la scène rend cliquables, et ce qu'un clic déclenche. */
+  private picks: { ids: ReadonlySet<string>; fn: (id: string) => void } | null = null;
+  /** Rend ces entités cliquables : un clic appelle `fn` avec leur id (au lieu d'ouvrir leur fiche). */
+  onPick(ids: readonly string[], fn: (id: string) => void): void {
+    this.picks = { ids: new Set(ids), fn };
+    for (const e of this.ents.values()) this.render(e);
+  }
+  /** Transmet un clic sur une entité ; renvoie vrai si la scène l'a pris en charge. */
+  pick(id: string): boolean {
+    if (!this.picks?.ids.has(id)) return false;
+    this.picks.fn(id);
+    this.refresh();
+    return true;
+  }
+
   /** Arrête la simulation de l'étape en cours (les entités restent, pour être animées vers l'étape suivante). */
   reset(): void {
     for (const t of this.tasks) t.kill();
@@ -249,6 +264,10 @@ export class World {
     this.tweens.clear();
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups.clear();
+    if (this.picks) {
+      this.picks = null;
+      for (const e of this.ents.values()) this.render(e);
+    }
     this.L.packets.replaceChildren();
     for (const animation of this.flashes.values()) animation.kill();
     this.flashes.clear();
@@ -512,9 +531,12 @@ export class World {
     e.g.classList.toggle('down', Boolean(s.down));
     // élément cliquable : la forme et son étiquette ouvrent la même fiche
     const info = this.infoOf(s);
+    const pickable = this.picks?.ids.has(s.id) ?? false;
     for (const node of [e.g, e.lg]) {
       if (info) node.dataset['info'] = info;
       else delete node.dataset['info'];
+      if (pickable) node.dataset['pick'] = s.id;
+      else delete node.dataset['pick'];
     }
     e.lg.replaceChildren();
     const lgi = el('g', {}, e.lg);

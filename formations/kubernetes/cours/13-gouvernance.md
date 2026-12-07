@@ -60,7 +60,7 @@ spec:
 ## Les NetworkPolicies
 
 id: networkpolicy · type: solution · court: NetworkPolicy · apprendre: Cloisonner le trafic entre pods
-change: + Appli front → back → db et pod compromis | + Politiques ajoutées une à une
+change: + Câbles à brancher entre pods | + deny-all en option
 
 Par défaut, **tout pod peut joindre tout pod**, tous namespaces confondus. Une **NetworkPolicy** sélectionne des pods et liste le trafic autorisé en entrée (`Ingress`) et/ou en sortie (`Egress`) ; tout le reste est bloqué pour ces pods.
 
@@ -78,7 +78,7 @@ spec:
 
 La bonne pratique : une politique **« deny all »** par namespace, puis une politique par flux légitime.
 
-Dans le schéma, suivez la carte **Flux** : sans politique, le pod compromis joint la base. `deny all` bloque tout, y compris l'application elle-même. Chaque règle rouvre ensuite **un seul** flux légitime, et le pod compromis reste bloqué.
+Dans le schéma, au départ **tout passe**, même le pod compromis. Tirez un **câble** d'un pod à un autre (cliquez la source puis la cible, ou utilisez les boutons) : le pod visé n'accepte plus **que** les sources câblées, et la carte **NetworkPolicies** montre la règle. Les pods sans câble restent ouverts, jusqu'à ce que vous activiez `deny-all`.
 
 > [!WARNING]
 > Les NetworkPolicies sont appliquées par le plugin réseau (CNI) : Calico, Cilium… Avec un CNI qui ne les gère pas, elles existent mais **ne font rien**.
