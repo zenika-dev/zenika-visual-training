@@ -96,6 +96,8 @@ export default defineScene({
       b.draw(true);
       const run = (): void => {
         shown = 0;
+        // retirer aussi du plateau le pod du tour précédent, sinon il reste affiché
+        b.del(...f.pods.filter((p) => p.name === 'nouveau').map((p) => p.id));
         f.pods = f.pods.filter((p) => p.name !== 'nouveau');
         draw();
         nodes.forEach((n, i) => {
@@ -213,6 +215,8 @@ export default defineScene({
         ).draw();
       };
       const fill = (): void => {
+        // les pods reçoivent de nouveaux ids : effacer les anciens du plateau
+        b.del(...f.pods.map((p) => p.id));
         f.pods = [];
         zoneDown = false;
         f.off.clear();
