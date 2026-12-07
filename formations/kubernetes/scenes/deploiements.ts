@@ -21,7 +21,11 @@ import {
   type PodState,
 } from './lib/board';
 
-const VCOL: Record<string, string> = { v1: K.v1, v2: K.v2, v3: K.v3 };
+const vnum = (v: string): number => Number(v.slice(1)) || 1;
+/** Couleur d'une version : v1, v2, v3 puis on recommence. */
+const vcol = (v: string): string => [K.v1, K.v2, K.v3][(vnum(v) - 1) % 3] ?? K.v1;
+/** Version suivante : v1 → v2 → v3 → v4… */
+const bump = (v: string): string => `v${vnum(v) + 1}`;
 
 interface Rollout {
   f: Fleet;
@@ -64,44 +68,51 @@ function setup(w: World, version = 'v1', replicas = 3): Rollout {
         .draw();
     },
   };
-  for (let i = 0; i < replicas; i++)
-    f.add('web', VCOL[version] ?? K.v1, undefined, { tag: version });
+  for (let i = 0; i < replicas; i++) f.add('web', vcol(version), undefined, { tag: version });
   return r;
 }
 
-/** Une itération du contrôleur de Deployment. */
+/**
+ * Une itération du contrôleur de Deployment, comme Kubernetes :
+ * à chaque tour il fait tout ce que les limites autorisent.
+ * - jamais plus de `replicas + surge` pods au total ;
+ * - jamais moins de `replicas - unavailable` pods Ready.
+ */
 function step(w: World, r: Rollout): void {
   const { f } = r;
-  const fresh = f.pods.filter((p) => p.tag === r.target);
-  const old = f.pods.filter((p) => p.tag !== r.target);
-  const ready = f.pods.filter((p) => p.ready && !p.down).length;
-  if (!old.length && fresh.length >= r.replicas) return;
+  const isReady = (p: PodState): boolean => p.ready && !p.down;
+  let changed = false;
+  const kill = (p: PodState): void => {
+    w.burst(p.id, 'fail');
+    f.remove(p.id);
+    changed = true;
+  };
+  const old = (): PodState[] => f.pods.filter((p) => p.tag !== r.target);
   if (r.recreate) {
-    if (old.length) {
-      for (const p of old) {
-        w.burst(p.id, 'fail');
-        f.remove(p.id);
-      }
-      r.redraw();
-      return;
-    }
-  } else if (old.length && ready - 1 >= r.replicas - r.unavailable) {
-    // on peut retirer un ancien pod sans passer sous le minimum disponible
-    const victim = old.find((p) => p.down || !p.ready) ?? old[0];
-    if (victim) {
-      w.burst(victim.id, 'fail');
-      f.remove(victim.id);
-      r.redraw();
+    // Recreate : tout l'ancien part d'un coup, avant de créer le nouveau
+    for (const p of old()) kill(p);
+  } else {
+    // un ancien pod pas Ready ne compte pas : on peut toujours le retirer
+    for (const p of old().filter((p) => !isReady(p))) kill(p);
+    const minReady = r.replicas - r.unavailable;
+    for (const p of old()) {
+      if (f.pods.filter(isReady).length - 1 < minReady) break;
+      kill(p);
     }
   }
-  if (fresh.length < r.replicas && f.pods.length < r.replicas + (r.recreate ? 0 : r.surge)) {
-    const p = f.add('web', VCOL[r.target] ?? K.v2, undefined, { tag: r.target, ready: false });
-    r.redraw();
-    if (p) start(w, r, p);
+  if (!r.recreate || !old().length) {
+    const max = r.replicas + (r.recreate ? 0 : r.surge);
+    while (f.pods.filter((p) => p.tag === r.target).length < r.replicas && f.pods.length < max) {
+      const p = f.add('web', vcol(r.target), undefined, { tag: r.target, ready: false });
+      if (!p) break;
+      changed = true;
+      start(w, r, p);
+    }
   }
+  if (changed) r.redraw();
 }
 function start(w: World, r: Rollout, p: PodState): void {
-  w.after(1500, () => {
+  w.after(2200, () => {
     if (!r.f.find(p.id)) return;
     if (r.broken && p.tag === r.target) p.down = true;
     else p.ready = true;
@@ -114,7 +125,8 @@ const serve = (w: World, r: Rollout): ReturnType<typeof traffic> =>
     ms: 450,
   });
 const versions = (r: Rollout): string =>
-  ['v1', 'v2', 'v3']
+  [...new Set(r.f.pods.map((p) => p.tag ?? 'v1'))]
+    .sort((a, b) => vnum(a) - vnum(b))
     .map((v) => [v, r.f.pods.filter((p) => p.tag === v && p.ready && !p.down).length] as const)
     .filter(([, n]) => n > 0)
     .map(([v, n]) => `${v}×${n}`)
@@ -150,7 +162,7 @@ export default defineScene({
               w: 1,
               d: 1,
               h: 0.85,
-              color: VCOL[v] ?? K.v1,
+              color: vcol(v),
             });
           else b.del(pid);
         }
@@ -197,7 +209,7 @@ export default defineScene({
       const t = serve(w, r);
       w.every(1100, () => step(w, r), 2000);
       const update = (): void => {
-        r.target = r.target === 'v2' ? 'v1' : 'v2';
+        r.target = bump(r.target);
         t.ok = 0;
         t.ko = 0;
       };
@@ -231,6 +243,7 @@ export default defineScene({
       ]);
       w.watch([
         ['v', 'Pods Ready', () => versions(r)],
+        ['n', 'Pods au total', () => String(r.f.pods.length)],
         ['ok', 'Requêtes réussies', () => successRate(t)],
       ]);
     },
@@ -243,7 +256,7 @@ export default defineScene({
       const t = serve(w, r);
       w.every(1100, () => step(w, r), 2000);
       const update = (): void => {
-        r.target = r.target === 'v2' ? 'v1' : 'v2';
+        r.target = bump(r.target);
         t.ok = 0;
         t.ko = 0;
       };
@@ -251,6 +264,7 @@ export default defineScene({
       w.controls([{ label: 'Nouvelle version', fn: update }]);
       w.watch([
         ['v', 'Pods Ready', () => versions(r)],
+        ['n', 'Pods au total', () => String(r.f.pods.length)],
         ['ok', 'Requêtes réussies', () => successRate(t)],
       ]);
     },
@@ -275,6 +289,7 @@ export default defineScene({
       w.controls([{ label: 'kubectl rollout undo', fn: undo }]);
       w.watch([
         ['v', 'Pods Ready', () => versions(r)],
+        ['n', 'Pods au total', () => String(r.f.pods.length)],
         ['ok', 'Requêtes réussies', () => successRate(t)],
         ['etat', 'Rollout', () => (r.target === 'v3' ? ['bloqué', 'bad'] : ['OK', 'good'])],
       ]);

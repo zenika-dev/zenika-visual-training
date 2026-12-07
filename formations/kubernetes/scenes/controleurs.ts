@@ -10,7 +10,10 @@ import { API_SERVER_LABEL, apiServer, controlPlane } from './lib/control-plane';
 
 const CTRL = { x: -9, y: -8 };
 
-/** Un ReplicaSet simulé : remet le nombre de pods `app=web` au niveau désiré, une action par tour. */
+/**
+ * Un ReplicaSet simulé : remet le nombre de pods `app=web` au niveau désiré.
+ * Comme le vrai, il corrige tout l'écart d'un coup (3 manquants → 3 créés).
+ */
 function replicaSet(
   w: World,
   f: Fleet,
@@ -23,26 +26,29 @@ function replicaSet(
       const mine = f.pods.filter((p) => p.tag === 'web');
       const want = o.desired();
       w.fly('ctrl', 'api', { kind: 'req', color: K.probe, dur: 0.4, pop: false });
-      if (mine.length < want) {
+      if (mine.length === want) return;
+      const created: string[] = [];
+      for (let i = mine.length; i < want; i++) {
         const name = 'web-' + (++n).toString(36).padStart(2, '0');
         const p = f.add(name, K.v1, undefined, { tag: 'web', ready: false });
-        if (!p) return;
-        w.flash('ctrl', `${mine.length}/${want} : je crée ${name}`, COL.yellow, { ms: 900 });
-        o.redraw();
+        if (!p) break;
+        created.push(name);
         w.after(700, () => {
           p.ready = true;
           o.redraw();
         });
-      } else if (mine.length > want) {
-        const victim = mine[mine.length - 1];
-        if (!victim) return;
-        w.flash('ctrl', `${mine.length}/${want} : je supprime ${victim.name}`, COL.yellow, {
-          ms: 900,
-        });
+      }
+      const removed = mine.slice(want);
+      for (const victim of removed) {
         w.burst(victim.id, 'fail');
         f.remove(victim.id);
-        o.redraw();
       }
+      const what = created.length
+        ? `je crée ${created.join(', ')}`
+        : `je supprime ${removed.map((p) => p.name).join(', ')}`;
+      if (created.length || removed.length)
+        w.flash('ctrl', `${mine.length}/${want} : ${what}`, COL.yellow, { ms: 1100 });
+      o.redraw();
     },
     500,
   );
@@ -311,24 +317,29 @@ export default defineScene({
         900,
         () => {
           if (done >= completions) return;
-          if (active() < 2 && done + active() < completions) {
-            const p = f.add('import-' + started++, K.pod, undefined, { tag: 'run' });
+          // parallelism 2 : on lance d'un coup tous les pods qui manquent
+          while (active() < 2 && done + active() < completions) {
+            let p = f.add('import-' + started, K.pod, undefined, { tag: 'run' });
             if (!p) {
+              // plus de place : on fait le ménage d'un ancien pod terminé
               const old = f.pods.find((x) => x.tag === 'ok' || x.tag === 'ko');
-              if (old) f.remove(old.id);
-              redraw();
-              return;
+              if (!old) break;
+              f.remove(old.id);
+              p = f.add('import-' + started, K.pod, undefined, { tag: 'run' });
+              if (!p) break;
             }
+            started++;
+            const pod = p;
             redraw();
             const fail = started === 3;
             w.after(2000 + Math.random() * 1200, () => {
-              p.tag = fail ? 'ko' : 'ok';
+              pod.tag = fail ? 'ko' : 'ok';
               if (fail) {
                 failures++;
-                w.burst(p.id, 'fail');
+                w.burst(pod.id, 'fail');
               } else {
                 done++;
-                w.burst(p.id, 'ok', COL.green);
+                w.burst(pod.id, 'ok', COL.green);
               }
               redraw();
               if (done === completions) w.flash('ctrl', 'Job Complete', COL.green, { ms: 2500 });

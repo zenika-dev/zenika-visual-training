@@ -46,7 +46,11 @@ strategy:
     maxUnavailable: 0
 ```
 
-Avec `maxSurge: 1, maxUnavailable: 0`, il crée un v2, attend qu'il soit **Ready**, supprime un v1, et recommence : la capacité ne baisse jamais. Avec `maxUnavailable: 1`, c'est plus rapide mais la capacité baisse d'un pod.
+Comparez les trois réglages avec les compteurs **Pods Ready** et **Pods au total** :
+
+- `maxSurge: 1, maxUnavailable: 0` : il crée un v2, attend qu'il soit **Ready**, supprime un v1, et recommence. Jamais plus de 4 pods, jamais moins de 3 Ready : la capacité ne baisse jamais, mais c'est lent.
+- `maxSurge: 1, maxUnavailable: 1` : il supprime un v1 **sans attendre** et crée deux v2 d'un coup. Plus rapide, mais on descend à 2 pods Ready.
+- `maxSurge: 3, maxUnavailable: 0` : il crée **les trois** v2 d'un coup (6 pods au total), puis supprime les v1. Rapide et sans perte de capacité, à condition d'avoir la place pour doubler.
 
 > [!IMPORTANT]
 > « Ready » repose sur la **readinessProbe**. Sans elle, un pod est Ready dès que son conteneur démarre, même s'il n'est pas prêt à servir.
