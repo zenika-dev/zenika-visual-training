@@ -292,12 +292,24 @@ export interface Board {
   draw(fit?: boolean): void;
 }
 
+/**
+ * Entités produites par `Fleet.specs()`. Chaque appel en donne l'état complet : le plateau
+ * retire alors celles qui n'y figurent plus (pod supprimé, nœud retiré), sinon elles restent
+ * affichées après leur disparition.
+ */
+const fleetSpecs = new WeakSet<Spec>();
+
 export function board(w: World): Board {
   const specs = new Map<string, Spec>();
   const links = new Map<string, LinkSpec>();
   const b: Board = {
     put(...list) {
-      for (const s of list) if (s) specs.set(s.id, s);
+      const incoming = list.filter((s): s is Spec => !!s);
+      if (incoming.some((s) => fleetSpecs.has(s))) {
+        const ids = new Set(incoming.map((s) => s.id));
+        for (const [id, s] of specs) if (fleetSpecs.has(s) && !ids.has(id)) specs.delete(id);
+      }
+      for (const s of incoming) specs.set(s.id, s);
       return b;
     },
     del(...ids) {
@@ -306,7 +318,11 @@ export function board(w: World): Board {
     },
     patch(id, p) {
       const s = specs.get(id);
-      if (s) specs.set(id, Object.assign({}, s, p));
+      if (s) {
+        const next = Object.assign({}, s, p);
+        if (fleetSpecs.has(s)) fleetSpecs.add(next);
+        specs.set(id, next);
+      }
       return b;
     },
     has: (id) => specs.has(id),
@@ -471,6 +487,7 @@ export function fleet(nodes: NodeLayout[]): Fleet {
           }),
         );
       }
+      for (const s of out) fleetSpecs.add(s);
       return out;
     },
   };
