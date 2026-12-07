@@ -220,14 +220,38 @@ export default defineScene({
       const b = board(w);
       b.put(
         comp('user', -16, -4, K.client, 'internet'),
-        comp('lb', -10, -4, COL.yellow, 'load balancer', { fs: 8.5, label: 'IP publique' }),
-        comp('svc', 5, -9, K.svc, 'Service web', { fs: 9, label: 'type: LoadBalancer' }),
+        comp('lb', -10, -4, COL.yellow, 'load balancer du cloud', {
+          fs: 8,
+          label: 'IP publique',
+        }),
+        // le Service n'est pas une machine : c'est une règle, appliquée par kube-proxy sur chaque nœud
+        card(
+          'svc',
+          6,
+          -10,
+          'Service web · type: LoadBalancer',
+          [
+            [
+              ['1. ', MUTED],
+              ['le cloud crée le load balancer', '#1d1b18'],
+            ],
+            [
+              ['2. ', MUTED],
+              ['chaque nœud ouvre le port 30080', '#1d1b18'],
+            ],
+            [
+              ['3. ', MUTED],
+              ['kube-proxy renvoie vers un pod', '#1d1b18'],
+            ],
+          ],
+          { w: 260 },
+        ),
       );
       const nodes = ['n1', 'n2', 'n3'];
       nodes.forEach((n, i) => {
         b.put(
-          pad(n, -4 + i * 5, -2 + i * 1.2, 4, 3.4, `node-${i + 1} :30080`),
-          pod('web-' + i, -2.6 + i * 5, -0.8 + i * 1.2, K.pod),
+          pad(n, -4 + i * 6, -2 + i * 1.8, 4, 3.4, `node-${i + 1} · :30080 → Service`),
+          pod('web-' + i, -2.6 + i * 6, -0.8 + i * 1.8, K.pod, { label: `web-${i + 1}` }),
         );
         b.wire(wire('lb', n));
       });
@@ -237,9 +261,11 @@ export default defineScene({
         1300,
         () => {
           const n = nodes[i % 3] ?? 'n1';
-          const p = 'web-' + ((i + 1) % 3);
+          const k = (i + 1) % 3;
           i++;
-          chain(w, ['user', 'lb', n, 'svc', p], K.req, null);
+          // le nœud qui reçoit n'est pas forcément celui du pod choisi
+          chain(w, ['user', 'lb', n, 'web-' + k], K.req, null);
+          w.after(1100, () => w.flash(n, `kube-proxy → web-${k + 1}`, '#fff', { ms: 700 }));
         },
         500,
       );

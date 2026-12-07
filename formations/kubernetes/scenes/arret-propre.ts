@@ -61,13 +61,24 @@ function setup(w: World, replicas = 3, slots = 2): Ctx {
   return c;
 }
 
-/** Trafic vers les pods encore dans les endpoints ; échec si le processus est déjà mort. */
+/**
+ * Trafic du Service web vers ses endpoints : les pods `web-*` Ready, pas encore retirés.
+ * Échec si le processus est déjà mort.
+ */
 const serve = (w: World, c: Ctx): ReturnType<typeof traffic> =>
-  traffic(w, 'client', () => c.f.pods.filter((p) => p.ready && !c.out.has(p.id)).map((p) => p.id), {
-    via: 'svc',
-    ms: 260,
-    onHit: (id) => !c.dead.has(id),
-  });
+  traffic(
+    w,
+    'client',
+    () =>
+      c.f.pods
+        .filter((p) => p.name.startsWith('web') && p.ready && !c.out.has(p.id))
+        .map((p) => p.id),
+    {
+      via: 'svc',
+      ms: 260,
+      onHit: (id) => !c.dead.has(id),
+    },
+  );
 
 /** Remplaçant créé par le ReplicaSet, Ready après un court démarrage. */
 function replace(w: World, c: Ctx, name: string, done?: () => void): void {
@@ -331,8 +342,10 @@ export default defineScene({
                 });
               });
             },
-            on: { DRAIN_FINISHED: 'cordoned' },
+            on: { DRAIN_FINISHED: 'drained' },
           },
+          // vidé et toujours cordonné : seul uncordon le rouvre
+          drained: { on: { UNCORDON: { target: 'schedulable', actions: uncordon } } },
         },
       });
       const actor = createActor(machine).start();
@@ -344,8 +357,13 @@ export default defineScene({
       w.after(2600, drain);
       w.after(9000, reopen);
       w.controls([
-        { label: 'cordon', on: () => c.f.off.has('node-0'), fn: mark },
-        { label: 'drain', fn: drain },
+        { label: 'cordon', on: () => actor.getSnapshot().matches('cordoned'), fn: mark },
+        {
+          label: 'drain',
+          on: () =>
+            actor.getSnapshot().matches('draining') || actor.getSnapshot().matches('drained'),
+          fn: drain,
+        },
         { label: 'uncordon', fn: reopen },
       ]);
       w.watch([
