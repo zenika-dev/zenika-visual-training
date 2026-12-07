@@ -176,31 +176,72 @@ export default defineScene({
     },
 
     networkpolicy(w) {
+      // Une appli 3 tiers et un pod indésirable venu d'un autre namespace.
+      // On ajoute les politiques une à une et on regarde chaque flux passer ou être bloqué.
       const b = board(w);
-      let deny = false;
-      let allow = false;
+      // 0 : aucune politique · 1 : deny all · 2 : + front → back · 3 : + back → db
+      let level = 0;
+      const flows: readonly { from: string; to: string; text: string; wanted: boolean }[] = [
+        { from: 'front', to: 'back', text: 'front → back :8080', wanted: true },
+        { from: 'back', to: 'db', text: 'back → db :5432', wanted: true },
+        { from: 'intrus', to: 'db', text: 'intrus → db', wanted: false },
+        { from: 'intrus', to: 'back', text: 'intrus → back', wanted: false },
+      ];
+      const allowed = (f: (typeof flows)[number]): boolean => {
+        if (level === 0) return true; // sans politique, tout pod joint tout pod
+        if (f.from === 'front' && f.to === 'back') return level >= 2;
+        if (f.from === 'back' && f.to === 'db') return level >= 3;
+        return false; // deny all : tout ce qui n'est pas listé est bloqué
+      };
+      const ingress = (id: string): string | null => {
+        if (level === 0) return null;
+        if (id === 'back' && level >= 2) return 'entrée : front';
+        if (id === 'db' && level >= 3) return 'entrée : back';
+        return 'entrée : aucune';
+      };
       const draw = (): void => {
+        const tier = (id: string, x: number, color: string): ReturnType<typeof pod> => {
+          const rule = ingress(id);
+          return pod(id, x, -1, color, {
+            label: id,
+            scale: 1.4,
+            badge: rule,
+            badgeFill: rule === 'entrée : aucune' ? COL.pink : COL.green,
+          });
+        };
         b.put(
-          pad('ns', -6, -6, 15, 12, 'namespace boutique', { color: deny ? '#fde8ec' : '#f7f6f9' }),
-          pod('front', -4, -4, K.v1, { label: 'front', scale: 1.25 }),
-          pod('back', 3, -1, K.v2, {
-            label: 'back',
-            scale: 1.25,
-            badge: deny ? (allow ? 'depuis front' : 'deny all') : null,
-            badgeFill: allow ? COL.green : COL.pink,
+          pad('ns', -9, -4, 20, 6.5, 'namespace boutique', {
+            color: level ? '#fdf1f3' : '#f7f6f9',
           }),
-          pod('db', 6, 3, K.v3, { label: 'db', scale: 1.25 }),
-          pod('intrus', -13, 2, '#d9d2c3', { label: "pod d'un autre ns", w: 1.3, d: 1.3 }),
+          tier('front', -6.5, K.v1),
+          tier('back', 0, K.v2),
+          tier('db', 6.5, K.v3),
+          pad('ns2', -9, 6, 7, 4.5, 'namespace test'),
+          pod('intrus', -6.5, 7.5, '#d9d2c3', { label: 'pod compromis', scale: 1.2 }),
           card(
             'np',
-            10,
-            -9,
-            'NetworkPolicies',
+            0,
+            -13,
+            'Flux',
+            flows.map((f): RichLine => {
+              const ok = allowed(f);
+              return [
+                [ok ? '✓ ' : '✗ ', ok === f.wanted ? COL.greenD : COL.red, true],
+                [f.text, '#1d1b18'],
+                [ok ? '' : '  bloqué', MUTED],
+              ];
+            }),
+            { w: 250 },
+          ),
+          card(
+            'pol',
+            13,
+            -7,
+            'NetworkPolicies du namespace',
             [
-              deny
-                ? [['deny-all : ', MUTED], 'aucune entrée']
-                : [['aucune : tout est ouvert', COL.red]],
-              allow ? [['back-depuis-front : ', MUTED], 'front → back:8080'] : '',
+              level === 0 ? [['aucune : tout est ouvert', COL.red]] : 'deny-all : aucune entrée',
+              level >= 2 ? 'back-depuis-front' : [['—', MUTED]],
+              level >= 3 ? 'db-depuis-back' : [['—', MUTED]],
             ],
             { w: 250 },
           ),
@@ -208,52 +249,45 @@ export default defineScene({
       };
       draw();
       b.draw(true);
-      const flows: readonly [string, string, () => boolean][] = [
-        ['front', 'back', () => !deny || allow],
-        ['intrus', 'back', () => !deny],
-        ['intrus', 'db', () => !deny],
-        ['back', 'db', () => !deny],
-      ];
       let i = 0;
       w.every(
-        900,
+        1500,
         () => {
-          const [from, to, ok] = flows[i++ % flows.length] ?? ['front', 'back', () => true];
-          const pass = ok();
-          w.fly(from, to, {
+          const f = flows[i++ % flows.length];
+          if (!f) return;
+          const pass = allowed(f);
+          w.fly(f.from, f.to, {
             kind: 'req',
-            color: from === 'intrus' ? COL.red : K.req,
-            dur: 0.8,
-            ...(pass ? {} : { failAt: 0.8 }),
+            color: f.wanted ? K.req : COL.red,
+            text: f.text,
+            dur: 1,
+            ...(pass ? {} : { failAt: 0.75 }),
+            onArrive: () => {
+              if (!f.wanted) w.flash(f.to, 'atteint !', COL.pink, { ms: 800 });
+            },
           });
+          if (!pass) w.after(800, () => w.flash(f.to, 'bloqué', '#fff', { ms: 700 }));
         },
-        500,
+        600,
       );
-      w.after(3500, () => {
-        deny = true;
+      let manual = false;
+      const set = (n: number): void => {
+        level = n;
         draw();
-      });
-      w.after(7000, () => {
-        allow = true;
-        draw();
-      });
+      };
+      // déroulé automatique, une fois, tant qu'on n'a pas cliqué
+      w.after(6500, () => manual || set(1));
+      w.after(13000, () => manual || set(2));
+      w.after(19500, () => manual || set(3));
+      const pick = (n: number) => (): void => {
+        manual = true;
+        set(n);
+      };
       w.controls([
-        {
-          label: 'deny all',
-          on: () => deny,
-          fn: () => {
-            deny = !deny;
-            draw();
-          },
-        },
-        {
-          label: 'front → back',
-          on: () => allow,
-          fn: () => {
-            allow = !allow;
-            draw();
-          },
-        },
+        { label: 'aucune politique', on: () => level === 0, fn: pick(0) },
+        { label: 'deny all', on: () => level === 1, fn: pick(1) },
+        { label: '+ front → back', on: () => level === 2, fn: pick(2) },
+        { label: '+ back → db', on: () => level === 3, fn: pick(3) },
       ]);
       w.legend([
         [K.req, 'flux légitime'],
