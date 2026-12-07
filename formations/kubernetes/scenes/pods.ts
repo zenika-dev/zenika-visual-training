@@ -157,14 +157,15 @@ export default defineScene({
     sidecar(w) {
       const b = board(w);
       b.put(
-        pad('pod', -3, -2, 10, 6, 'pod web', { color: '#fff3e2' }),
-        container('app', -2.2, -1.2, K.pod, 'app', {
+        pad('pod', -3.4, -2, 11.4, 5, 'pod web', { color: '#fff3e2' }),
+        container('app', -2.6, -1.2, K.pod, 'app', {
           label: 'écrit /var/log/app.log',
           workload: 'web',
         }),
-        cyl('vol', 1.5, 1.5, { name: 'logs', fs: 9, label: 'emptyDir' }),
-        container('ship', 3.8, -1.2, COL.purple, 'log-shipper', { fs: 8.5 }),
-        comp('loki', 12, -1.2, COL.green, 'Loki', { label: 'plateforme de logs' }),
+        // aligné entre app et log-shipper : rien ne masque app en vue isométrique
+        cyl('vol', 1.2, -1.2, { name: 'logs', fs: 9, label: 'emptyDir' }),
+        container('ship', 4.8, -1.2, COL.purple, 'log-shipper', { fs: 8.5 }),
+        comp('loki', 13, -1.2, COL.green, 'Loki', { label: 'plateforme de logs' }),
       )
         .wire(wire('app', 'vol'), wire('vol', 'ship'), wire('ship', 'loki'))
         .draw(true);
