@@ -5,7 +5,7 @@
 import { COL } from '@zenika-visual-training/engine/iso';
 import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
-import { board, card, comp, K, manifest, pod, script, wire, type Board } from './lib/board';
+import { board, card, comp, K, manifest, pad, pod, script, wire, type Board } from './lib/board';
 import { API_SERVER_LABEL, apiServer, controlPlane, etcd, kubectl } from './lib/control-plane';
 
 const DB_YAML = `
@@ -17,7 +17,8 @@ spec:
 
 /** Ce que l'opérateur crée pour une Database. */
 function children(b: Board, n: number, o: { svc?: boolean } = {}): void {
-  b.put(comp('sts', 5, -6, COL.yellow, 'pods', { fs: 9, label: `${n} instances` }));
+  // un cadre autour des pods, pas un bloc de plus qui ressemblerait à un pod
+  b.put(pad('sts', 3, -2.4, 9.4, 3.6, `pods pg-prod · ${n}/3`, { color: '#fbf6e4' }));
   for (let i = 0; i < 5; i++) {
     if (i < n)
       b.put(
@@ -132,7 +133,7 @@ export default defineScene({
       const b = operator(w);
       b.draw(true);
       b.put(
-        comp('sts', 5, -6, COL.yellow, 'pods', { dim: true }),
+        pad('sts', 3, -2.4, 9.4, 3.6, 'pods pg-prod', { color: '#fbf6e4' }),
         comp('svc', 12, -6, K.svc, 'Service', { dim: true }),
         comp('sec', 12, -12, K.secret, 'Secret', { dim: true }),
       ).draw(true);

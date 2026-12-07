@@ -5,7 +5,7 @@
 import { COL } from '@zenika-visual-training/engine/iso';
 import { defineScene } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
-import { board, comp, cyl, K, pad, pod, wire, type Board } from './lib/board';
+import { board, card, comp, cyl, K, MUTED, pad, pod, wire, type Board } from './lib/board';
 
 const N = 3;
 const NODES = [
@@ -64,7 +64,22 @@ function sts(w: World, o: { pvc?: boolean; svc?: boolean } = {}): Sts {
             cyl(`data-${i}`, -7 + i * 7, 7, { name: `data-db-${i}`, fs: 8, r: 1, label: 'PVC' }),
           );
       if (o.svc)
-        b.put(comp('svc', -16, -8, K.svc, 'Service db', { fs: 8.5, label: 'clusterIP: None' }));
+        b.put(
+          comp('dns', -16, -9, COL.green, 'CoreDNS', { fs: 9 }),
+          card(
+            'svc',
+            -10,
+            -15,
+            'Service db · clusterIP: None',
+            [
+              [["pas d'IP : un nom DNS par pod", MUTED]],
+              'db-0.db → 10.244.1.4',
+              'db-1.db → 10.244.2.9',
+              'db-2.db → 10.244.3.2',
+            ],
+            { w: 230 },
+          ),
+        );
       b.draw();
     },
   };
@@ -107,27 +122,29 @@ export default defineScene({
 
     headless(w) {
       const s = sts(w, { pvc: false, svc: true });
-      s.b.put(comp('app', -16, -2, K.client, 'réplique', { label: 'veut le primaire' }));
+      s.b.put(comp('app', -16, -2, K.client, 'application', { label: 'veut db-0, db-1…' }));
       s.draw();
       s.b.draw(true);
       let i = 0;
       w.every(
         2200,
         () => {
-          const toPrimary = i++ % 2 === 0;
-          const target = toPrimary ? 'db-0' : 'db-' + (1 + (i % 2));
-          w.fly('app', 'svc', {
+          const n = i++ % 3;
+          const target = 'db-' + n;
+          const ip = ['10.244.1.4', '10.244.2.9', '10.244.3.2'][n] ?? '';
+          w.fly('app', 'dns', {
             kind: 'req',
-            color: K.svc,
-            text: toPrimary ? 'db-0.db ?' : `db-${target.slice(3)}.db ?`,
+            color: COL.green,
+            text: `${target}.db ?`,
             dur: 0.6,
             onArrive: () => {
-              w.fly('svc', 'app', {
+              w.fly('dns', 'app', {
                 kind: 'ack',
-                color: K.svc,
-                text: toPrimary ? '10.244.1.4' : '10.244.2.9',
+                color: COL.green,
+                text: ip,
                 dur: 0.6,
                 onArrive: () => {
+                  // connexion directe au pod : pas d'IP de Service au milieu
                   w.fly('app', target, { kind: 'req', color: K.req, dur: 0.8 });
                 },
               });

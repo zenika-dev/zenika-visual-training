@@ -413,8 +413,8 @@ export default defineScene({
             ],
             { w: 220 },
           ),
-          comp('fr', 1, -11, FLUX, 'Flux', { fs: 9 }),
-          comp('fp', 1, -3, FLUX, 'Flux', { fs: 9 }),
+          comp('fr', 1, -11, FLUX, 'Flux', { fs: 9, label: 'dans la recette' }),
+          comp('fp', 1, -3, FLUX, 'Flux', { fs: 9, label: 'dans la prod' }),
         ).wire(
           wire('img', 'reg'),
           wire('img', 'git'),

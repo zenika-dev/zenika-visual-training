@@ -124,20 +124,25 @@ export default defineScene({
         pad('node', -12, -6, 26, 12, 'cluster', { color: '#f7f6f9' }),
         comp('client', -11, -2, K.client, 'front'),
         comp('dns', -11, -8, COL.green, 'CoreDNS', { fs: 9 }),
-        comp('proxy', -4, -2, COL.orange, 'kube-proxy', {
+        // kube-proxy n'est pas sur le chemin : il écrit des règles que le noyau applique
+        comp('proxy', -4, -9, COL.orange, 'kube-proxy', {
           fs: 8.5,
-          label: 'règles iptables / eBPF',
+          label: 'écrit les règles du nœud',
         }),
         card(
           'res',
-          -3,
-          -10,
+          3,
+          -11,
           'résolution',
           [[['web.prod.svc.cluster.local', '#4a55c9', true]], '→ 10.96.0.10'],
           { w: 220 },
         ),
       )
-        .wire(wire('client', 'dns'), wire('client', 'proxy'))
+        .wire(
+          wire('client', 'dns'),
+          wire('proxy', 'client', { label: 'iptables / eBPF' }),
+          wire('client', 'web-0', { hidden: true }),
+        )
         .draw();
       const pods = group(b, 'web', 3, -1, 3, K.pod);
       b.draw(true);
@@ -152,7 +157,11 @@ export default defineScene({
               color: COL.green,
               text: '10.96.0.10',
               dur: 0.55,
-              onArrive: () => chain(w, ['client', 'proxy', to], K.req, '→ 10.96.0.10'),
+              onArrive: () => {
+                // le noyau du nœud traduit 10.96.0.10 en IP de pod, sans détour
+                w.flash('client', `10.96.0.10 → ${to}`, '#fff', { ms: 900 });
+                chain(w, ['client', to], K.req, '→ 10.96.0.10');
+              },
             });
           });
         },
