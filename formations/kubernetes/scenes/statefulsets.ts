@@ -23,7 +23,7 @@ interface Sts {
   draw(): void;
 }
 
-function sts(w: World, o: { pvc?: boolean; svc?: boolean } = {}): Sts {
+function sts(w: World, o: { pvc?: boolean } = {}): Sts {
   const b = board(w);
   const s: Sts = {
     b,
@@ -63,23 +63,6 @@ function sts(w: World, o: { pvc?: boolean; svc?: boolean } = {}): Sts {
           b.put(
             cyl(`data-${i}`, -7 + i * 7, 7, { name: `data-db-${i}`, fs: 8, r: 1, label: 'PVC' }),
           );
-      if (o.svc)
-        b.put(
-          comp('dns', -16, -9, COL.green, 'CoreDNS', { fs: 9 }),
-          card(
-            'svc',
-            -10,
-            -15,
-            'Service db · clusterIP: None',
-            [
-              [["pas d'IP : un nom DNS par pod", MUTED]],
-              'db-0.db → 10.244.1.4',
-              'db-1.db → 10.244.2.9',
-              'db-2.db → 10.244.3.2',
-            ],
-            { w: 230 },
-          ),
-        );
       b.draw();
     },
   };
@@ -121,38 +104,133 @@ export default defineScene({
     },
 
     headless(w) {
-      const s = sts(w, { pvc: false, svc: true });
-      s.b.put(comp('app', -16, -2, K.client, 'application', { label: 'veut db-0, db-1…' }));
-      s.draw();
-      s.b.draw(true);
-      let i = 0;
-      w.every(
-        2200,
-        () => {
-          const n = i++ % 3;
-          const target = 'db-' + n;
-          const ip = ['10.244.1.4', '10.244.2.9', '10.244.3.2'][n] ?? '';
+      // Comparaison : un Service classique répartit au hasard, le headless vise un pod précis.
+      const s = sts(w, { pvc: false });
+      let headless = false;
+      const ips = ['10.244.1.4', '10.244.2.9', '10.244.3.2'];
+      let toPrimary = 0;
+      let refused = 0;
+      const draw = (): void => {
+        s.b.put(
+          comp('app', -17, -2, K.client, 'application', { label: 'écrit dans la base' }),
+          comp('dns', -17, -9, COL.green, 'CoreDNS', { fs: 9 }),
+        );
+        if (headless) {
+          s.b.del('svc').unwire('app>svc');
+          s.b.put(
+            card(
+              'rec',
+              -10,
+              -15,
+              'Service db · clusterIP: None',
+              [
+                [["pas d'IP virtuelle : un nom par pod", MUTED]],
+                ...ips.map((ip, i) => `db-${i}.db → ${ip}`),
+              ],
+              { w: 240 },
+            ),
+          );
+        } else {
+          s.b.del('rec');
+          s.b.put(
+            comp('svc', -12, -7, K.svc, 'Service db', { fs: 8.5, label: 'ClusterIP 10.96.0.20' }),
+          );
+          s.b.wire(wire('app', 'svc'));
+        }
+        s.draw();
+      };
+      const hit = (target: string): void => {
+        if (target === 'db-0') {
+          toPrimary++;
+          w.burst(target, 'ok', COL.green);
+        } else {
+          refused++;
+          w.burst(target, 'fail');
+          w.flash(target, 'réplique : écriture refusée', COL.pink, { ms: 1000 });
+        }
+      };
+      let n = 0;
+      const send = (): void => {
+        if (!(s.ready[0] ?? false) && headless) return;
+        if (headless) {
+          // on demande le primaire par son nom : toujours db-0
+          const connect = (): void => {
+            w.fly('app', 'db-0', {
+              kind: 'req',
+              color: K.req,
+              text: 'INSERT',
+              dur: 0.8,
+              onArrive: () => hit('db-0'),
+            });
+          };
+          const answer = (): void => {
+            w.fly('dns', 'app', {
+              kind: 'ack',
+              color: COL.green,
+              text: ips[0] ?? '',
+              dur: 0.5,
+              onArrive: connect,
+            });
+          };
           w.fly('app', 'dns', {
             kind: 'req',
             color: COL.green,
-            text: `${target}.db ?`,
-            dur: 0.6,
-            onArrive: () => {
-              w.fly('dns', 'app', {
-                kind: 'ack',
-                color: COL.green,
-                text: ip,
-                dur: 0.6,
-                onArrive: () => {
-                  // connexion directe au pod : pas d'IP de Service au milieu
-                  w.fly('app', target, { kind: 'req', color: K.req, dur: 0.8 });
-                },
-              });
-            },
+            text: 'db-0.db ?',
+            dur: 0.5,
+            onArrive: answer,
           });
-        },
-        500,
-      );
+        } else {
+          // ClusterIP : kube-proxy choisit n'importe quel pod derrière le Service
+          const target = 'db-' + (n++ % 3);
+          const forward = (): void => {
+            w.fly('svc', target, {
+              kind: 'req',
+              color: K.req,
+              dur: 0.7,
+              onArrive: () => hit(target),
+            });
+          };
+          w.fly('app', 'svc', {
+            kind: 'req',
+            color: K.req,
+            text: 'INSERT',
+            dur: 0.5,
+            onArrive: forward,
+          });
+        }
+      };
+      const mode = (h: boolean) => (): void => {
+        headless = h;
+        toPrimary = 0;
+        refused = 0;
+        draw();
+      };
+      const restart = (): void => {
+        if (!(s.ready[0] ?? false)) return;
+        w.burst('db-0', 'fail');
+        s.ready[0] = false;
+        draw();
+        w.after(1800, () => {
+          // nouveau pod, nouvelle IP… mais toujours le même nom db-0
+          ips[0] = `10.244.1.${10 + Math.floor(Math.random() * 200)}`;
+          s.ready[0] = true;
+          draw();
+          w.flash('db-0', `db-0 revient : ${ips[0]}`, '#fff', { ms: 1400 });
+        });
+      };
+      draw();
+      s.b.draw(true);
+      w.every(1800, send, 600);
+      w.controls([
+        { label: 'Service classique', on: () => !headless, fn: mode(false) },
+        { label: 'Service headless', on: () => headless, fn: mode(true) },
+        { label: 'Redémarrer db-0', fn: restart },
+      ]);
+      w.watch([
+        ['ok', 'Écritures sur le primaire', () => [toPrimary, toPrimary ? 'good' : '']],
+        ['ko', 'Refusées par une réplique', () => [refused, refused ? 'bad' : '']],
+      ]);
+      w.after(7000, mode(true));
     },
 
     stockage(w) {

@@ -26,7 +26,7 @@ Le **StatefulSet** donne à chaque pod :
 ## Le Service headless
 
 id: headless · type: notion · court: Headless · apprendre: Joindre un pod précis par son nom
-change: + Service headless db | + Client qui vise db-0
+change: + Service classique contre headless | + Redémarrer db-0
 
 Un Service classique répartit sur n'importe quel pod. Une réplique de base de données, elle, doit joindre **le primaire**, pas un pod au hasard.
 
@@ -47,6 +47,8 @@ spec:
   selector: { app: db }
   ports: [{ port: 5432 }]
 ```
+
+Dans le schéma, comparez : avec le **Service classique**, une écriture sur trois tombe sur une réplique et est refusée. Avec le **Service headless**, l'application demande `db-0.db` et joint toujours le primaire. Redémarrez db-0 : son IP change, son nom reste.
 
 > [!NOTE]
 > Le StatefulSet référence ce Service dans `serviceName: db`.
