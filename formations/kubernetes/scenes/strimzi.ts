@@ -3,7 +3,7 @@
  * Une fonction par étape de cours/20-strimzi.md.
  */
 import { COL } from '@zenika-visual-training/engine/iso';
-import { defineScene } from '@zenika-visual-training/engine/types';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
 import { rebalanceMachine } from './strimzi/rebalance-machine';
@@ -491,19 +491,47 @@ export default defineScene({
           },
           simultaneousOutage: {
             entry: ({ self }) => {
-              k.down.add(0);
-              k.down.add(1);
-              w.burst('br-0', 'fail');
-              w.burst('br-1', 'fail');
+              const lost = [0, 1];
+              for (const br of lost) {
+                k.down.add(br);
+                k.note[br] = 'pod supprimé';
+                w.burst('br-' + br, 'fail');
+              }
               k.draw();
-              w.after(4000, () => self.send({ type: 'BROKERS_RECOVERED' }));
+              // le StrimziPodSet recrée les pods manquants, mais les deux redémarrent en même temps
+              w.after(1200, () => {
+                w.flash('op', 'pods manquants : l’opérateur les recrée', COL.yellow, { ms: 1800 });
+                for (const br of lost) {
+                  w.fly('op', 'br-' + br, {
+                    kind: 'req',
+                    color: OP,
+                    text: 'recrée le pod',
+                    dur: 0.7,
+                  });
+                  k.note[br] = 'recréé · démarre';
+                }
+                k.draw();
+              });
+              w.after(4200, () => {
+                for (const br of lost) {
+                  k.down.delete(br);
+                  k.note[br] = 'rattrape';
+                }
+                k.draw();
+              });
+              w.after(5400, () => self.send({ type: 'BROKERS_RECOVERED' }));
             },
             on: {
               BROKERS_RECOVERED: {
                 target: 'idle',
                 actions: () => {
                   k.down.clear();
+                  k.note[0] = null;
+                  k.note[1] = null;
                   k.draw();
+                  w.flash('op', 'brokers recréés et à jour : écritures reprises', COL.green, {
+                    ms: 1800,
+                  });
                 },
               },
             },
@@ -519,7 +547,13 @@ export default defineScene({
         {
           label: 'kubectl delete de 2 brokers',
           danger: true,
-          fn: () => actor.send({ type: 'STOP_TWO_BROKERS' }),
+          fn: () => {
+            if (!actor.getSnapshot().matches('idle')) {
+              w.flash('op', 'opération en cours, réessayez après', '#fff', { ms: 1000 });
+              return;
+            }
+            actor.send({ type: 'STOP_TWO_BROKERS' });
+          },
         },
       ]);
       w.watch([['ko', 'Écritures refusées', () => [ko, ko ? 'bad' : 'good']]]);
@@ -642,45 +676,168 @@ export default defineScene({
 
     clients(w) {
       const k = kafka(w, 3, 3);
-      k.b.put(
-        comp('app', -12, -13, K.client, 'app interne', { label: 'events-kafka-bootstrap:9093' }),
-        comp('ext', -20, -3, K.client, 'client externe', { fs: 9 }),
-        ...[0, 1, 2].map((i) =>
-          comp('lb-' + i, -11, -6 + i * 3, K.svc, 'LB ' + i, { fs: 9, w: 1.8, d: 1.2, h: 0.6 }),
-        ),
-        comp('connect', -12, 8, COL.green, 'KafkaConnect', { fs: 8.5, label: 'vers PostgreSQL' }),
-      );
-      k.b.wire(
-        wire('app', 'br-0'),
-        ...[0, 1, 2].flatMap((i) => [wire('ext', 'lb-' + i), wire('lb-' + i, 'br-' + i)]),
-        wire('connect', 'br-2'),
-      );
-      k.draw();
+      /** Le leader de la partition P0, que le client doit joindre directement. */
+      const LEADER = 1;
+      type Mode = 'interne' | 'un-lb' | 'loadbalancer';
+      let mode: Mode = 'interne';
+      let touched = false;
+      const addr = (m: Mode, i: number): string =>
+        m === 'loadbalancer' ? `b${i}.kafka.example.com:9094` : `events-kafka-${i}.svc:9093`;
+      const draw = (): void => {
+        const ext = mode !== 'interne';
+        k.b.put(
+          pad('k8s', -9, -18, 22, 20, 'cluster Kubernetes', { color: '#f7f8fb' }),
+          comp('app', -6, -15, K.client, 'app interne', { dim: ext }),
+          comp('boot', -5, -6, K.svc, 'bootstrap', {
+            fs: 9,
+            label: ext ? 'LoadBalancer bootstrap' : 'Service bootstrap',
+          }),
+          comp('ext', -17, -14, K.client, 'client externe', { fs: 9, dim: !ext }),
+          card(
+            'meta',
+            -12,
+            6,
+            mode === 'interne'
+              ? 'listener internal · réponse metadata'
+              : mode === 'un-lb'
+                ? 'un seul LB · réponse metadata'
+                : 'listener loadbalancer · réponse metadata',
+            [
+              ...[0, 1, 2].map((i): RichLine => [
+                [`broker ${i} → `, MUTED],
+                [addr(mode, i), mode === 'un-lb' ? COL.red : '#1d1b18', i === LEADER],
+              ]),
+              [
+                ['leader de P0 : ', MUTED],
+                [`broker ${LEADER}`, '#1d1b18', true],
+              ],
+              mode === 'un-lb'
+                ? [['adresses internes : injoignables depuis l’extérieur', COL.red]]
+                : mode === 'loadbalancer'
+                  ? [['une adresse publique par broker', COL.greenD]]
+                  : [['adresses joignables dans le cluster', COL.greenD]],
+            ],
+            { w: 330 },
+          ),
+        );
+        if (mode === 'loadbalancer') {
+          k.b.put(
+            ...[0, 1, 2].map((i) =>
+              comp('lb-' + i, -3, -14.2 + i * 5.5, K.svc, 'LB ' + i, {
+                fs: 9,
+                w: 1.8,
+                d: 1.2,
+                h: 0.6,
+              }),
+            ),
+          );
+          k.b.wire(...[0, 1, 2].map((i) => wire('lb-' + i, 'br-' + i)));
+        } else k.b.del('lb-0', 'lb-1', 'lb-2').unwire('lb-0>br-0', 'lb-1>br-1', 'lb-2>br-2');
+        k.b.wire(
+          wire('boot', 'br-0'),
+          wire('boot', 'br-1'),
+          wire('boot', 'br-2'),
+          wire(ext ? 'ext' : 'app', 'boot'),
+        );
+        k.b.unwire(ext ? 'app>boot' : 'ext>boot');
+        k.draw();
+      };
+      /** 1. metadata via le bootstrap ; 2. connexion directe au leader. */
+      const play = (): void => {
+        const m = mode;
+        const client = m === 'interne' ? 'app' : 'ext';
+        w.fly(client, 'boot', {
+          kind: 'req',
+          color: K.req,
+          text: 'metadata ?',
+          dur: 0.7,
+          pop: false,
+          onArrive: () => {
+            if (m !== mode) return; // on a changé de cas entre-temps
+            w.pulse('boot');
+            w.fly('boot', client, {
+              kind: 'ack',
+              color: COL.purple,
+              text: 'leader P0 : ' + addr(m, LEADER),
+              dur: 0.8,
+              pop: false,
+              onArrive: () => {
+                if (m !== mode) return;
+                if (m === 'un-lb') {
+                  w.fly(client, 'br-' + LEADER, {
+                    kind: 'req',
+                    color: COL.red,
+                    text: 'connexion à ' + addr(m, LEADER),
+                    dur: 1,
+                    failAt: 0.45,
+                    onFail: () =>
+                      w.flash('ext', 'adresse interne : injoignable', COL.pink, { ms: 1800 }),
+                  });
+                  return;
+                }
+                const first = m === 'loadbalancer' ? 'lb-' + LEADER : 'br-' + LEADER;
+                w.fly(client, first, {
+                  kind: 'req',
+                  color: K.req,
+                  text: 'produce → broker ' + LEADER,
+                  dur: 0.8,
+                  pop: false,
+                  onArrive: () => {
+                    if (m !== mode) return;
+                    const done = (): void => {
+                      w.flash('br-' + LEADER, 'écrit sur le leader', COL.green, { ms: 1400 });
+                    };
+                    if (m === 'loadbalancer')
+                      w.fly('lb-' + LEADER, 'br-' + LEADER, {
+                        kind: 'req',
+                        color: K.req,
+                        dur: 0.4,
+                        pop: false,
+                        onArrive: done,
+                      });
+                    else done();
+                  },
+                });
+              },
+            });
+          },
+        });
+      };
+      const show = (m: Mode): void => {
+        mode = m;
+        draw();
+        play();
+      };
+      draw();
       k.b.draw(true);
-      let n = 0;
+      w.after(600, play);
+      const ORDER: readonly Mode[] = ['interne', 'un-lb', 'loadbalancer'];
       w.every(
-        900,
+        6000,
         () => {
-          const i = n++ % 3;
-          w.fly('app', 'br-' + i, { kind: 'req', color: tint(i), dur: 0.7, pop: false });
-          w.fly('ext', 'lb-' + i, {
-            kind: 'req',
-            color: K.req,
-            dur: 0.5,
-            onArrive: () => {
-              w.fly('lb-' + i, 'br-' + i, { kind: 'req', color: K.req, dur: 0.4 });
-            },
-          });
+          if (touched) play();
+          else show(ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length] ?? 'interne');
         },
-        500,
+        6000,
       );
-      w.every(
-        2400,
-        () => {
-          w.fly('br-2', 'connect', { kind: 'msg', color: COL.green, text: 'commandes', dur: 0.8 });
+      const pick = (m: Mode) => (): void => {
+        touched = true;
+        show(m);
+      };
+      w.controls([
+        { label: 'App interne', on: () => mode === 'interne', fn: pick('interne') },
+        {
+          label: 'Client externe, un seul LB',
+          danger: true,
+          on: () => mode === 'un-lb',
+          fn: pick('un-lb'),
         },
-        1200,
-      );
+        {
+          label: 'Listener loadbalancer',
+          on: () => mode === 'loadbalancer',
+          fn: pick('loadbalancer'),
+        },
+      ]);
     },
   },
 });

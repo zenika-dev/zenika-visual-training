@@ -93,7 +93,7 @@ Le mot de passe arrive dans un **Secret** `facturation`, que l'application monte
 ## Redémarrer sans perdre la disponibilité
 
 id: rolling · type: solution · court: Rolling update · apprendre: Un broker à la fois, en respectant les ISR
-change: + Bouton « Changer la configuration »
+change: + Bouton « Changer la configuration » | + Bouton « kubectl delete de 2 brokers »
 
 On modifie `spec.kafka.config` ou la version de Kafka. Chaque broker doit redémarrer. L'opérateur procède **un broker à la fois** :
 
@@ -109,7 +109,7 @@ kubectl annotate strimzipodset events-brokers strimzi.io/manual-rolling-update=t
 ```
 
 > [!WARNING]
-> Un `kubectl delete pod` sur trois brokers à la fois ne fait pas cette vérification. On passe par l'opérateur.
+> Un `kubectl delete pod` sur plusieurs brokers à la fois ne fait pas cette vérification. L'opérateur **recrée** bien les pods supprimés, mais ils redémarrent ensemble : tant qu'ils ne sont pas revenus et à jour, les partitions passent sous `min.insync.replicas` et les écritures en `acks=all` sont refusées. On passe par l'opérateur.
 
 ## Rééquilibrer avec Cruise Control
 
@@ -142,9 +142,19 @@ kubectl annotate kafkarebalance ajout-broker-4 strimzi.io/rebalance=approve
 ## Brancher les clients
 
 id: clients · type: recap · court: Clients · apprendre: Listeners, Connect et la suite
-change: + Listener externe | + KafkaConnect
+change: + App interne | + Client externe, un seul LB | + Listener loadbalancer
 
-Les **listeners** décident comment on atteint les brokers :
+Un client Kafka ne passe pas par une adresse unique. Il se connecte d'abord à l'adresse **bootstrap** et demande les **metadata** : la liste des brokers avec leur adresse, et le **leader** de chaque partition. Il écrit et lit ensuite **directement** sur le broker leader.
+
+Chaque broker annonce donc une adresse (`advertised.listeners`), et cette adresse doit être **joignable par le client**. Dans le cluster, l'adresse interne du pod suffit. Depuis l'extérieur, elle ne mène nulle part : un seul LoadBalancer devant tous les brokers ne suffit pas, le client recevrait des adresses internes.
+
+Les **listeners** de Strimzi règlent ce problème : chacun ouvre un port et annonce les bonnes adresses selon d'où vient le client.
+
+```yaml
+listeners:
+  - { name: tls, port: 9093, type: internal, tls: true }
+  - { name: external, port: 9094, type: loadbalancer, tls: true }
+```
 
 | Type               | Pour qui                                                                   |
 | ------------------ | -------------------------------------------------------------------------- |
@@ -153,7 +163,7 @@ Les **listeners** décident comment on atteint les brokers :
 | `ingress`, `route` | Clients extérieurs via un Ingress ou une Route OpenShift (TLS obligatoire) |
 | `nodeport`         | Réseaux sans LoadBalancer                                                  |
 
-Un client externe doit joindre **chaque broker** individuellement, pas seulement un point d'entrée : c'est pourquoi Strimzi crée un Service et une adresse par broker.
+Avec `loadbalancer`, Strimzi crée un LoadBalancer pour le bootstrap **et un par broker**, et annonce leurs adresses dans les metadata.
 
 Strimzi pilote aussi l'écosystème : `KafkaConnect` et `KafkaConnector` pour les connecteurs, `KafkaMirrorMaker2` pour répliquer entre clusters, `KafkaBridge` pour une API HTTP.
 
