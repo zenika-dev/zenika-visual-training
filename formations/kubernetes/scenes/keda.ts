@@ -5,7 +5,7 @@
 import { COL } from '@zenika-visual-training/engine/iso';
 import { defineScene } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
-import { board, card, comp, K, MUTED, pod, server, wire, type Board } from './lib/board';
+import { board, card, comp, K, MUTED, pad, pod, server, wire, type Board } from './lib/board';
 
 const gauge = (v: number, max: number, n = 12): string => {
   const f = Math.round((Math.min(v, max) / max) * n);
@@ -232,7 +232,14 @@ export default defineScene({
       const b = board(w);
       let waiting = 0;
       let seq = 0;
-      const jobs = new Map<string, number>();
+      /** Jobs en cours : avancement et emplacement fixe (8 places). */
+      const jobs = new Map<string, { pct: number; slot: number }>();
+      const SLOTS = 8;
+      const freeSlot = (): number | null => {
+        const used = new Set([...jobs.values()].map((j) => j.slot));
+        for (let k = 0; k < SLOTS; k++) if (!used.has(k)) return k;
+        return null;
+      };
       const draw = (): void => {
         b.put(
           comp('prod', -16, -3, COL.orange, 'uploads'),
@@ -241,25 +248,24 @@ export default defineScene({
             color: COL.purple,
           }),
           comp('keda', -2, -12, COL.yellow, 'KEDA', { label: 'ScaledJob' }),
+          pad('jobs', 0, -5, 12.5, 7.8, 'Jobs encode · 1 pod par vidéo'),
         ).wire(wire('prod', 'mq'), wire('keda', 'mq'));
-        let i = 0;
-        for (const [id, pct] of jobs) {
+        for (const [id, { pct, slot }] of jobs) {
           b.put(
             pod(
               id,
-              1 + (i % 4) * 2.2,
-              -3 + Math.floor(i / 4) * 2.6,
+              1 + (slot % 4) * 3,
+              -4 + Math.floor(slot / 4) * 3.6,
               pct >= 100 ? '#d9d2c3' : K.v2,
               {
                 workload: 'worker',
-                label: id,
-                badge: pct >= 100 ? 'Completed' : `${pct} %`,
-                badgeFill: pct >= 100 ? COL.green : COL.yellow,
+                name: id,
+                label: pct >= 100 ? '✓ Completed' : `${pct} %`,
+                labelFill: pct >= 100 ? COL.green : COL.yellow,
                 dim: pct >= 100,
               },
             ),
           );
-          i++;
         }
         b.draw();
       };
@@ -279,11 +285,11 @@ export default defineScene({
       w.every(
         1500,
         () => {
-          if (!waiting) return;
+          const slot = freeSlot();
+          if (!waiting || slot === null) return;
           waiting--;
-          for (const [id, pct] of jobs) if (pct >= 100) jobs.delete(id);
           const id = 'encode-' + ++seq;
-          jobs.set(id, 0);
+          jobs.set(id, { pct: 0, slot });
           w.flash('keda', '1 message → 1 Job', COL.yellow, { ms: 900 });
           draw();
           w.fly('mq', id, { kind: 'msg', color: K.req, dur: 0.6 });
@@ -293,7 +299,17 @@ export default defineScene({
       w.every(
         600,
         () => {
-          for (const [id, pct] of jobs) if (pct < 100) jobs.set(id, Math.min(100, pct + 10));
+          for (const [id, j] of jobs) {
+            if (j.pct >= 100) continue;
+            j.pct = Math.min(100, j.pct + 10);
+            // un Job terminé reste visible un instant, puis son pod est nettoyé
+            if (j.pct === 100)
+              w.after(1400, () => {
+                jobs.delete(id);
+                b.del(id);
+                draw();
+              });
+          }
           draw();
         },
         600,
