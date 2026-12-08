@@ -10,6 +10,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineNuxtConfig } from 'nuxt/config';
+import { parseLesson } from './build/parse-lesson';
 
 /** Toutes les adresses à pré-générer, lues dans formations/<slug>/cours/*.md. */
 function siteRoutes(rootDir: string): string[] {
@@ -38,6 +39,36 @@ export default defineNuxtConfig({
   imports: { autoImport: false },
   components: { dirs: [] },
   css: ['@fontsource-variable/nunito', '~/assets/style.css'],
+  // Le premier affichage ne dépend pas du téléchargement de la feuille globale.
+  features: { inlineStyles: true },
+  vite: {
+    plugins: [
+      {
+        name: 'en-mouvement:sourcemaps-css',
+        config(config) {
+          // Nuxt 4.7.1 transmet encore l’ancienne option aux builds client et serveur.
+          const { css } = config;
+          if (css?.devSourcemap === undefined) return undefined;
+          const legacy = css.devSourcemap;
+          delete css.devSourcemap;
+          const sourcemap = config.dev?.sourcemap;
+          if (typeof sourcemap === 'boolean') return undefined;
+          return { dev: { sourcemap: { css: legacy, ...sourcemap } } };
+        },
+      },
+      {
+        name: 'en-mouvement:lecon-markdown',
+        enforce: 'pre',
+        load(id) {
+          const suffix = '.md?lesson';
+          if (!id.endsWith(suffix)) return null;
+          const path = id.slice(0, -'?lesson'.length);
+          this.addWatchFile(path);
+          return `export default ${JSON.stringify(parseLesson(path, readFileSync(path, 'utf8')))};`;
+        },
+      },
+    ],
+  },
   build: { transpile: ['@zenika-visual-training/engine'] },
   app: {
     head: {
@@ -120,7 +151,7 @@ export default defineNuxtConfig({
         useUnknownInCatchVariables: true,
       },
       // les formations vivent hors de app/ : on les vérifie avec le reste
-      include: ['../formations/**/*'],
+      include: ['../formations/**/*', '../build/**/*'],
     },
   },
   modules: [

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { navigateTo } from '#app';
 import {
   Command,
@@ -30,9 +30,9 @@ import {
 const props = defineProps<{ course: Course }>();
 const open = ref(false);
 const query = ref('');
-const entries = shallowRef<SearchEntry[]>([]);
+const entries = shallowRef<SearchEntry[] | null>(null);
 const results = computed(() =>
-  searchCourse(entries.value, query.value).map((result) => ({
+  searchCourse(entries.value ?? [], query.value).map((result) => ({
     ...result,
     titleParts: highlightSearch(result.title, query.value),
     lessonParts: highlightSearch(result.lesson, query.value),
@@ -40,16 +40,19 @@ const results = computed(() =>
   })),
 );
 
-onMounted(() => {
+function buildIndex(): void {
   const template = document.createElement('template');
   entries.value = indexCourse(props.course, (html) => {
     template.innerHTML = html.replace(/<\/(?:p|li|td|th|pre|h[1-6])>|<br\s*\/?>/giu, '$& ');
     return template.content.textContent ?? '';
   });
-});
+}
 
 function setOpen(value: boolean): void {
-  if (value) query.value = '';
+  if (value) {
+    query.value = '';
+    if (!entries.value) buildIndex();
+  }
   open.value = value;
 }
 

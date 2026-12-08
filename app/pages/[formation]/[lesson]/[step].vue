@@ -5,7 +5,6 @@
  */
 import { computed } from 'vue';
 import { createError, definePageMeta, useHead, useRoute, useSeoMeta } from '#imports';
-import { defineOgImage } from '#og-image/app';
 import { useJsonld } from '#jsonld';
 import { createSitePathResolver } from '#site-config/app';
 import CourseShell from '../../../components/CourseShell.vue';
@@ -14,7 +13,7 @@ import type { Lesson, Step } from '../../../utils/course';
 import { formationPath, routeParam } from '../../../utils/paths';
 import { favicon } from '../../../utils/favicon';
 import { courseSchema } from '../../../utils/course-schema';
-import { sceneKind } from '../../../utils/og-scene';
+import { useFormationOgImage } from '../../../composables/useFormationOgImage';
 
 // Même instance d'une étape à l'autre d'une formation : la scène, le sommaire et le guide
 // ne se remontent pas. Changer de formation recrée la page.
@@ -36,19 +35,7 @@ const current = computed((): { lesson: Lesson; step: Step } => {
 });
 
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
-const imageKind = sceneKind(course.slug);
-defineOgImage(
-  'Formation.takumi',
-  {
-    title: () => current.value.step.titre,
-    category: () => `${course.titre} · ${current.value.lesson.titre}`,
-    description: () => current.value.step.apprendre ?? current.value.lesson.resume,
-    imageKind,
-  },
-  {
-    alt: () => `Illustration de ${current.value.step.titre}`,
-  },
-);
+useFormationOgImage(course);
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 const courseUrl = resolveUrl(formationPath(course));
 const stepUrl = resolveUrl(computed(() => route.path));

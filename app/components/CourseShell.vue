@@ -86,6 +86,7 @@ const onMedia = (e: MediaQueryListEvent): void => {
   mobile.value = e.matches;
 };
 const drawerOpen = ref(false);
+const ready = ref(false);
 
 const navCollapsed = computed(() => !mobile.value && !bars.value.nav);
 function toggleNav(): void {
@@ -213,6 +214,7 @@ onMounted(() => {
   media = matchMedia(MOBILE);
   mobile.value = media.matches;
   media.addEventListener('change', onMedia);
+  ready.value = true;
   watch(bars, (b) => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(b)), { deep: true });
   watch(() => props.step, markSeen);
 });
@@ -225,9 +227,10 @@ onBeforeUnmount(() => {
   <div
     class="shell"
     :style="shellStyle"
+    :data-ready="ready || undefined"
     :data-resizing="resizing || undefined"
-    :data-nav="mobile ? 'mobile' : bars.nav ? 'expanded' : 'collapsed'"
-    :data-guide="mobile ? 'inline' : bars.guide ? 'open' : 'closed'"
+    :data-nav="bars.nav ? 'expanded' : 'collapsed'"
+    :data-guide="bars.guide ? 'open' : 'closed'"
   >
     <header class="site-header">
       <Button
@@ -255,8 +258,7 @@ onBeforeUnmount(() => {
       </nav>
       <CourseSearch class="site-header__search" :course="course" />
       <Button
-        v-if="!mobile"
-        class="icon-btn"
+        class="icon-btn guide-toggle"
         :aria-label="bars.guide ? 'Replier le guide' : 'Déplier le guide'"
         :aria-expanded="bars.guide"
         aria-controls="guide"
@@ -295,7 +297,6 @@ onBeforeUnmount(() => {
     </aside>
     <!-- poignées de bord : hors des barres, pour ne pas être rognées par leur découpe -->
     <Button
-      v-if="!mobile"
       class="rail rail--nav"
       tabindex="-1"
       :aria-label="bars.nav ? 'Replier le sommaire' : 'Déplier le sommaire'"
@@ -306,7 +307,6 @@ onBeforeUnmount(() => {
       @pointercancel="onRailCancel"
     />
     <Button
-      v-if="!mobile"
       class="rail rail--guide"
       tabindex="-1"
       :aria-label="bars.guide ? 'Replier le guide' : 'Déplier le guide'"
@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
       @pointercancel="onRailCancel"
     />
 
-    <Drawer v-else v-model:open="drawerOpen" side="left">
+    <Drawer v-if="mobile" v-model:open="drawerOpen" side="left">
       <DrawerBackdrop class="nav-drawer__backdrop" />
       <DrawerContent class="nav-drawer" initial-focus="content">
         <div class="sidebar__head">

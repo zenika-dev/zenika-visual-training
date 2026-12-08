@@ -6,7 +6,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { NuxtLink } from '#components';
 import { createError, useHead, useRoute, useSeoMeta } from '#imports';
-import { defineOgImage } from '#og-image/app';
 import { useJsonld } from '#jsonld';
 import { createSitePathResolver } from '#site-config/app';
 import { loadCourse } from '../../composables/useCourse';
@@ -14,7 +13,7 @@ import { LESSON_SECTIONS, type Lesson } from '../../utils/course';
 import { favicon } from '../../utils/favicon';
 import { formationPath, routeParam, stepPath } from '../../utils/paths';
 import { courseSchema } from '../../utils/course-schema';
-import { sceneKind } from '../../utils/og-scene';
+import { useFormationOgImage } from '../../composables/useFormationOgImage';
 import CourseSearch from '../../components/CourseSearch.vue';
 import CourseDiagram from '../../components/CourseDiagram.vue';
 
@@ -65,19 +64,7 @@ const start = computed((): string | null => {
 const started = computed(() => seen.value.size > 0);
 
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
-const imageKind = sceneKind(course.slug);
-defineOgImage(
-  'Formation.takumi',
-  {
-    title: course.titre,
-    category: 'Formation interactive',
-    description: course.accroche,
-    imageKind,
-  },
-  {
-    alt: `Illustration de la formation ${course.titre}`,
-  },
-);
+useFormationOgImage(course);
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({
   '@context': 'https://schema.org',

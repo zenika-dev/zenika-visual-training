@@ -2,14 +2,13 @@
 /* Accueil du site : la liste des formations. */
 import { NuxtLink } from '#components';
 import { useHead, useSeoMeta } from '#imports';
-import { defineOgImage } from '#og-image/app';
 import { useJsonld } from '#jsonld';
 import { createSitePathResolver } from '#site-config/app';
 import { FORMATIONS } from '~~/formations';
 import { favicon } from '../utils/favicon';
 import { formationPath } from '../utils/paths';
 import { courseSchema } from '../utils/course-schema';
-import { sceneKind } from '../utils/og-scene';
+import { useFormationOgImage } from '../composables/useFormationOgImage';
 
 const DESCRIPTION =
   'Des formations interactives où chaque notion devient une animation : ' +
@@ -17,18 +16,7 @@ const DESCRIPTION =
   '.';
 
 useHead({ link: [{ rel: 'icon', href: favicon('Z') }] });
-const imageKind = sceneKind('kafka');
-defineOgImage(
-  'Formation.takumi',
-  {
-    title: 'Formations interactives',
-    description: DESCRIPTION,
-    imageKind,
-  },
-  {
-    alt: 'Illustration des formations interactives Zenika',
-  },
-);
+useFormationOgImage();
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({
   '@context': 'https://schema.org',

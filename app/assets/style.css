@@ -95,11 +95,7 @@ kbd {
 .shell[data-nav='collapsed'] {
   --nav-cur: var(--nav-w-icon);
 }
-.shell[data-nav='mobile'] {
-  --nav-cur: 0px;
-}
-.shell[data-guide='closed'],
-.shell[data-guide='inline'] {
+.shell[data-guide='closed'] {
   --guide-cur: 0px;
 }
 .logo {
@@ -130,7 +126,7 @@ kbd {
   width: var(--nav-cur);
   overflow-x: clip;
   overflow-clip-margin: 8px;
-  transition: width 0.25s var(--ease);
+  transition: var(--panel-transition, width 0.25s var(--ease));
 }
 /*
  * Le contenu garde toujours sa largeur dépliée : la barre ne fait que le découper.
@@ -140,7 +136,10 @@ kbd {
   width: var(--nav-w);
   flex-shrink: 0;
 }
-.sidebar :is(.sidebar__brand, .nav-item__t, .nav-item__c, .progress > *) {
+.sidebar .sidebar__brand,
+.sidebar .nav-item__t,
+.sidebar .nav-item__c,
+.sidebar .progress > * {
   transition: opacity 0.2s var(--ease);
 }
 .sidebar__head {
@@ -207,9 +206,7 @@ kbd {
   border: 0;
   background: none;
   touch-action: none;
-  transition:
-    left 0.25s var(--ease),
-    right 0.25s var(--ease);
+  transition: var(--panel-transition, left 0.25s var(--ease), right 0.25s var(--ease));
 }
 .rail--nav {
   left: calc(var(--nav-cur) - 8px);
@@ -233,9 +230,10 @@ kbd {
 .shell[data-resizing] .rail::after {
   background: var(--red);
 }
-/* pendant un glissement, les barres suivent le pointeur sans animation */
-.shell[data-resizing] :is(.sidebar, .rail, .inset, .guidebar) {
-  transition: none;
+/* Les barres se positionnent sans animation au premier affichage et pendant un glissement. */
+.shell:not([data-ready]),
+.shell[data-resizing] {
+  --panel-transition: none;
 }
 .shell[data-resizing] {
   cursor: col-resize;
@@ -243,7 +241,10 @@ kbd {
 }
 
 /* replié en rail d'icônes */
-.sidebar[data-state='collapsed'] :is(.sidebar__brand, .nav-item__t, .nav-item__c, .progress > *) {
+.sidebar[data-state='collapsed'] .sidebar__brand,
+.sidebar[data-state='collapsed'] .nav-item__t,
+.sidebar[data-state='collapsed'] .nav-item__c,
+.sidebar[data-state='collapsed'] .progress > * {
   opacity: 0;
 }
 .sidebar[data-state='collapsed'] .sidebar__foot::before {
@@ -428,7 +429,7 @@ kbd {
   margin-left: var(--nav-cur);
   margin-right: var(--guide-cur);
   min-width: 0;
-  transition: margin 0.25s var(--ease);
+  transition: var(--panel-transition, margin 0.25s var(--ease));
 }
 /* bandeau collant pleine largeur, au-dessus des deux barres (bloc shadcn sidebar-16) */
 .site-header {
@@ -536,41 +537,54 @@ kbd {
 }
 
 /* ---------- barre latérale droite : le guide ---------- */
-.guidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+@media (width > 1050px) {
+  .guidebar {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: var(--head-h) 0 0 auto;
+    z-index: 15;
+    width: var(--guide-w);
+    overflow: hidden auto;
+    background: var(--card);
+    border-left: 1px solid var(--line);
+    scrollbar-width: thin;
+    transition: var(--panel-transition, transform 0.25s var(--ease), visibility 0.25s);
+  }
+  .shell[data-guide='closed'] .guidebar {
+    transform: translateX(100%);
+    visibility: hidden;
+  }
+  .guidebar .card {
+    border: 0;
+    border-radius: 0;
+  }
+  .guidebar .goals {
+    border-top: 1px solid var(--line);
+  }
 }
-.shell:not([data-guide='inline']) .guidebar {
-  position: fixed;
-  inset: var(--head-h) 0 0 auto;
-  z-index: 15;
-  width: var(--guide-w);
-  gap: 0;
-  overflow: hidden auto;
-  background: var(--card);
-  border-left: 1px solid var(--line);
-  scrollbar-width: thin;
-  transition:
-    transform 0.25s var(--ease),
-    visibility 0.25s;
-}
-.shell[data-guide='closed'] .guidebar {
-  transform: translateX(100%);
-  visibility: hidden;
-}
-.shell:not([data-guide='inline']) .guidebar .card {
-  border: 0;
-  border-radius: 0;
-}
-.shell:not([data-guide='inline']) .guidebar .goals {
-  border-top: 1px solid var(--line);
-}
-.shell[data-guide='inline'] .guidebar {
-  margin-top: 16px;
-}
-.shell[data-guide='inline'] :is(.crumbs__muted, .crumbs__link) {
-  display: none;
+
+@media (width <= 1050px) {
+  .shell[data-nav] {
+    --nav-cur: 0px;
+    --guide-cur: 0px;
+  }
+  .shell .sidebar,
+  .shell .rail,
+  .shell .guide-toggle,
+  .shell .crumbs__muted,
+  .shell .crumbs__link {
+    display: none;
+  }
+  .shell .inset {
+    transition: none;
+  }
+  .guidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 16px;
+  }
 }
 
 /* ---------- progression ---------- */
@@ -981,6 +995,34 @@ kbd {
 .speed button.on {
   background: var(--grad-red);
   color: #fff;
+}
+
+@media (width <= 640px) {
+  .hud {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .metrics {
+    flex: none;
+    flex-wrap: nowrap;
+    min-height: 57px;
+    overflow-x: auto;
+  }
+  .metric {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+  .stage-foot {
+    min-height: 107px;
+    align-content: start;
+  }
+  .legend {
+    flex-basis: 100%;
+    min-height: 16px;
+  }
+  .controls:empty {
+    display: none;
+  }
 }
 
 /* ---------- frise des étapes ---------- */
