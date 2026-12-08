@@ -1491,6 +1491,19 @@ a.dot {
   align-items: center;
   gap: 14px;
 }
+.course-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.8fr);
+  align-items: center;
+  gap: 36px;
+  margin-top: 24px;
+}
+.course-hero-copy > p {
+  margin-top: 0;
+}
+.course-hero-grid .course-snapshot {
+  min-height: 220px;
+}
 .logo.logo--lg {
   width: 44px;
   height: 44px;
@@ -1647,6 +1660,10 @@ a.dot {
   color: var(--good);
 }
 @media (max-width: 640px) {
+  .course-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
   .site-lesson {
     grid-template-columns: auto 1fr;
   }

@@ -9,6 +9,7 @@ import { FORMATIONS } from '~~/formations';
 import { favicon } from '../utils/favicon';
 import { formationPath } from '../utils/paths';
 import { courseSchema } from '../utils/course-schema';
+import { sceneKind } from '../utils/og-scene';
 
 const DESCRIPTION =
   'Des formations interactives où chaque notion devient une animation : ' +
@@ -16,10 +17,17 @@ const DESCRIPTION =
   '.';
 
 useHead({ link: [{ rel: 'icon', href: favicon('Z') }] });
+const imageKind = sceneKind('kafka');
 defineOgImage(
   'Formation.takumi',
-  { title: 'Formations interactives', description: DESCRIPTION },
-  { alt: 'Illustration des formations interactives Zenika' },
+  {
+    title: 'Formations interactives',
+    description: DESCRIPTION,
+    imageKind,
+  },
+  {
+    alt: 'Illustration des formations interactives Zenika',
+  },
 );
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({

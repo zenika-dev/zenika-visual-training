@@ -14,7 +14,9 @@ import { LESSON_SECTIONS, type Lesson } from '../../utils/course';
 import { favicon } from '../../utils/favicon';
 import { formationPath, routeParam, stepPath } from '../../utils/paths';
 import { courseSchema } from '../../utils/course-schema';
+import { sceneKind } from '../../utils/og-scene';
 import CourseSearch from '../../components/CourseSearch.vue';
+import CourseDiagram from '../../components/CourseDiagram.vue';
 
 const route = useRoute();
 const loading = loadCourse(routeParam(route.params['formation']));
@@ -63,14 +65,18 @@ const start = computed((): string | null => {
 const started = computed(() => seen.value.size > 0);
 
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
+const imageKind = sceneKind(course.slug);
 defineOgImage(
   'Formation.takumi',
   {
     title: course.titre,
     category: 'Formation interactive',
     description: course.accroche,
+    imageKind,
   },
-  { alt: `Illustration de la formation ${course.titre}` },
+  {
+    alt: `Illustration de la formation ${course.titre}`,
+  },
 );
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({
@@ -98,19 +104,24 @@ useSeoMeta({
           </nav>
           <CourseSearch :key="course.slug" :course="course" />
         </div>
-        <div class="site-title">
-          <span class="logo logo--lg" aria-hidden="true">{{ course.logo }}</span>
-          <h1>{{ course.titre }}</h1>
+        <div class="course-hero-grid">
+          <div class="course-hero-copy">
+            <div class="site-title">
+              <span class="logo logo--lg" aria-hidden="true">{{ course.logo }}</span>
+              <h1>{{ course.titre }}</h1>
+            </div>
+            <p>{{ course.accroche }}</p>
+            <div class="site-stats">
+              <span><b>{{ course.lessons.length }}</b> leçons</span>
+              <span><b>{{ course.totalSteps }}</b> étapes animées</span>
+              <span><b>{{ duree }}</b> environ</span>
+            </div>
+            <NuxtLink v-if="start" :to="start" class="site-cta">
+              {{ started ? 'Reprendre' : 'Commencer' }} →
+            </NuxtLink>
+          </div>
+          <CourseDiagram :variant="course.slug" />
         </div>
-        <p>{{ course.accroche }}</p>
-        <div class="site-stats">
-          <span><b>{{ course.lessons.length }}</b> leçons</span>
-          <span><b>{{ course.totalSteps }}</b> étapes animées</span>
-          <span><b>{{ duree }}</b> environ</span>
-        </div>
-        <NuxtLink v-if="start" :to="start" class="site-cta">
-          {{ started ? 'Reprendre' : 'Commencer' }} →
-        </NuxtLink>
       </div>
     </header>
     <main class="site-wrap">
