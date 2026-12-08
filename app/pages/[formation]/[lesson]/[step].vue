@@ -35,11 +35,15 @@ const current = computed((): { lesson: Lesson; step: Step } => {
 });
 
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
-defineOgImage('Formation.takumi', {
-  title: () => current.value.step.titre,
-  category: () => `${course.titre} · ${current.value.lesson.titre}`,
-  description: () => current.value.step.apprendre ?? current.value.lesson.resume,
-});
+defineOgImage(
+  'Formation.takumi',
+  {
+    title: () => current.value.step.titre,
+    category: () => `${course.titre} · ${current.value.lesson.titre}`,
+    description: () => current.value.step.apprendre ?? current.value.lesson.resume,
+  },
+  { alt: () => `Illustration de ${current.value.step.titre}` },
+);
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 const courseUrl = resolveUrl(formationPath(course));
 const stepUrl = resolveUrl(computed(() => route.path));

@@ -16,7 +16,11 @@ const DESCRIPTION =
   '.';
 
 useHead({ link: [{ rel: 'icon', href: favicon('Z') }] });
-defineOgImage('Formation.takumi', { title: 'Formations interactives', description: DESCRIPTION });
+defineOgImage(
+  'Formation.takumi',
+  { title: 'Formations interactives', description: DESCRIPTION },
+  { alt: 'Illustration des formations interactives Zenika' },
+);
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({
   '@context': 'https://schema.org',

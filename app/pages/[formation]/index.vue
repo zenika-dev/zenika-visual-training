@@ -63,11 +63,15 @@ const start = computed((): string | null => {
 const started = computed(() => seen.value.size > 0);
 
 useHead({ link: [{ rel: 'icon', href: favicon(course.logo) }] });
-defineOgImage('Formation.takumi', {
-  title: course.titre,
-  category: 'Formation interactive',
-  description: course.accroche,
-});
+defineOgImage(
+  'Formation.takumi',
+  {
+    title: course.titre,
+    category: 'Formation interactive',
+    description: course.accroche,
+  },
+  { alt: `Illustration de la formation ${course.titre}` },
+);
 const resolveUrl = createSitePathResolver({ absolute: true, withBase: true });
 useJsonld({
   '@context': 'https://schema.org',

@@ -95,9 +95,8 @@ export default defineNuxtConfig({
   },
   // En dev, Vite injecte ses propres scripts (client HMR, modules non regroupés) : pas de CSP.
   $development: { security: { enabled: false } },
-  // Les balises twitter:* sont dépréciées par unhead : X lit les balises Open Graph.
-  // Ce réglage vaut aussi pour nuxt-og-image.
-  seo: { automaticTwitterTags: false },
+  // Slack n'affiche la grande image d'un aperçu qu'avec twitter:card = summary_large_image :
+  // on garde donc les balises twitter:* générées par nuxt-seo-utils et nuxt-og-image.
   sitemap: { zeroRuntime: true },
   // Un robots.txt n'est lu qu'à la racine du domaine : sous /zenika-visual-training/ il serait ignoré.
   // Le module garde les balises <meta name="robots"> de chaque page.
