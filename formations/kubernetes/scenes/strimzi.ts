@@ -163,59 +163,183 @@ export default defineScene({
     entites(w) {
       const k = kafka(w, 3, 6);
       let parts = 6;
+      /** `main` : l'admin crée tout à la main ; `yaml` : KafkaTopic et KafkaUser dans Git. */
+      let mode: 'main' | 'yaml' = 'main';
+      let touched = false;
+      const MANUAL_IDS = ['admin', 'team'];
+      const YAML_IDS = ['to', 'uo', 'topic', 'user', 'sec'];
       const draw = (): void => {
+        const manual = mode === 'main';
+        if (manual) {
+          k.b
+            .del(...YAML_IDS)
+            .unwire('to>boot', 'uo>boot', 'uo>sec')
+            .put(
+              comp('admin', -16, -9, K.client, 'admin Kafka', { label: 'son terminal' }),
+              comp('team', -16, 2, K.client, 'équipe facturation'),
+            );
+        } else {
+          k.b
+            .del(...MANUAL_IDS)
+            .put(
+              comp('to', -9, -13, OP, 'Topic Operator', { fs: 8.5 }),
+              comp('uo', -9, -2, OP, 'User Operator', { fs: 8.5 }),
+              manifest(
+                'topic',
+                -21,
+                -15,
+                'KafkaTopic commandes',
+                `partitions: ${parts}\nreplicas: 3`,
+                { w: 170 },
+              ),
+              manifest(
+                'user',
+                -21,
+                -4,
+                'KafkaUser facturation',
+                'authentication: scram\nacls: Read commandes',
+                { w: 190 },
+              ),
+              comp('sec', -9, 5, K.secret, 'Secret', { fs: 9, label: 'facturation' }),
+            )
+            .wire(wire('to', 'boot'), wire('uo', 'boot'), wire('uo', 'sec'));
+        }
+        // une seule porte d'entrée vers le cluster : le Service bootstrap, qui mène à tous les brokers
         k.b
           .put(
-            comp('to', -9, -13, OP, 'Topic Operator', { fs: 8.5 }),
-            comp('uo', -9, -2, OP, 'User Operator', { fs: 8.5 }),
-            manifest(
-              'topic',
-              -21,
-              -15,
-              'KafkaTopic commandes',
-              `partitions: ${parts}\nreplicas: 3`,
-              { w: 170 },
-            ),
-            manifest(
-              'user',
-              -21,
-              -4,
-              'KafkaUser facturation',
-              'authentication: scram\nacls: Read commandes',
-              { w: 190 },
-            ),
-            comp('sec', -9, 5, K.secret, 'Secret', { fs: 9, label: 'facturation' }),
+            comp('boot', -3, -9, K.svc, 'Service', {
+              fs: 9,
+              label: 'events-kafka-bootstrap',
+            }),
           )
-          .wire(wire('to', 'br-0'), wire('uo', 'br-1'), wire('uo', 'sec'));
+          .wire(wire('boot', 'br-0'), wire('boot', 'br-1'), wire('boot', 'br-2'));
+        k.b.put(
+          card(
+            'bilan',
+            -6,
+            13,
+            manual ? 'À la main : le problème' : 'En ressources Kubernetes',
+            manual
+              ? [
+                  [['✗ ', COL.red], 'rien dans Git : qui a créé ce topic, avec quelle config ?'],
+                  [['✗ ', COL.red], 'recette et prod divergent au fil des commandes'],
+                  [['✗ ', COL.red], 'le mot de passe circule par message'],
+                ]
+              : [
+                  [['✓ ', COL.greenD], 'topics et droits dans Git, relus en revue'],
+                  [['✓ ', COL.greenD], 'mêmes fichiers pour chaque environnement'],
+                  [['✓ ', COL.greenD], 'le mot de passe arrive dans un Secret'],
+                ],
+            { w: 360 },
+          ),
+        );
         k.draw();
+      };
+      /** Le cluster applique la demande : elle vaut pour tous les brokers. */
+      const fanOut = (color: string): void => {
+        for (let i = 0; i < 3; i++)
+          w.fly('boot', 'br-' + i, { kind: 'req', color, dur: 0.45, pop: false });
+      };
+      const playManual = (): void => {
+        script(w, [
+          [
+            300,
+            () =>
+              w.fly('admin', 'boot', {
+                kind: 'req',
+                color: COL.pink,
+                text: 'kafka-topics.sh --create',
+                dur: 0.8,
+                onArrive: () => fanOut(COL.pink),
+              }),
+          ],
+          [
+            1300,
+            () =>
+              w.fly('admin', 'boot', {
+                kind: 'req',
+                color: COL.pink,
+                text: 'kafka-acls.sh --add',
+                dur: 0.8,
+                onArrive: () => fanOut(COL.pink),
+              }),
+          ],
+          [
+            1300,
+            () =>
+              w.fly('admin', 'team', {
+                kind: 'msg',
+                color: COL.red,
+                text: 'mot de passe par message',
+                dur: 0.8,
+              }),
+          ],
+          [1200, () => w.flash('admin', 'aucune trace de ces commandes', COL.pink, { ms: 1800 })],
+        ]);
+      };
+      const playYaml = (): void => {
+        script(w, [
+          [
+            300,
+            () => w.fly('topic', 'to', { kind: 'msg', color: OP, text: 'nouveau topic', dur: 0.7 }),
+          ],
+          [
+            900,
+            () =>
+              w.fly('to', 'boot', {
+                kind: 'req',
+                color: OP,
+                text: 'CreateTopics',
+                dur: 0.7,
+                onArrive: () => fanOut(OP),
+              }),
+          ],
+          [
+            1200,
+            () =>
+              w.fly('user', 'uo', {
+                kind: 'msg',
+                color: OP,
+                text: 'nouvel utilisateur',
+                dur: 0.7,
+              }),
+          ],
+          [
+            900,
+            () => {
+              w.fly('uo', 'boot', {
+                kind: 'req',
+                color: OP,
+                text: 'SCRAM + ACL',
+                dur: 0.7,
+                onArrive: () => fanOut(OP),
+              });
+              w.fly('uo', 'sec', { kind: 'msg', color: K.secret, text: 'mot de passe', dur: 0.7 });
+            },
+          ],
+        ]);
+      };
+      const show = (m: 'main' | 'yaml'): void => {
+        mode = m;
+        draw();
+        if (m === 'main') playManual();
+        else playYaml();
       };
       draw();
       k.b.draw(true);
-      script(w, [
-        [
-          900,
-          () => w.fly('topic', 'to', { kind: 'msg', color: OP, text: 'nouveau topic', dur: 0.7 }),
-        ],
-        [
-          900,
-          () => w.fly('to', 'br-0', { kind: 'req', color: OP, text: 'CreateTopics', dur: 0.7 }),
-        ],
-        [
-          1200,
-          () =>
-            w.fly('user', 'uo', { kind: 'msg', color: OP, text: 'nouvel utilisateur', dur: 0.7 }),
-        ],
-        [
-          900,
-          () => {
-            w.fly('uo', 'br-1', { kind: 'req', color: OP, text: 'SCRAM + ACL', dur: 0.7 });
-            w.fly('uo', 'sec', { kind: 'msg', color: K.secret, text: 'mot de passe', dur: 0.7 });
-          },
-        ],
-      ]);
+      playManual();
+      // sans clic, on enchaîne sur la solution
+      w.after(6500, () => {
+        if (!touched) show('yaml');
+      });
       const resize = (n: number): void => {
+        touched = true;
+        if (mode !== 'yaml') {
+          mode = 'yaml';
+          draw();
+        }
         if (n < parts) {
-          w.fly('to', 'br-0', {
+          w.fly('to', 'boot', {
             kind: 'req',
             color: COL.red,
             text: 'réduire',
@@ -229,12 +353,13 @@ export default defineScene({
         }
         parts = n;
         draw();
-        w.fly('to', 'br-0', {
+        w.fly('to', 'boot', {
           kind: 'req',
           color: OP,
           text: 'CreatePartitions',
           dur: 0.7,
           onArrive: () => {
+            fanOut(OP);
             for (let p = k.parts.length / 3; p < n; p++)
               for (let r = 0; r < 3; r++)
                 k.parts.push({ id: `p${p}-r${r}`, p, broker: (p + r) % 3 });
@@ -243,6 +368,22 @@ export default defineScene({
         });
       };
       w.controls([
+        {
+          label: 'À la main',
+          on: () => mode === 'main',
+          fn: () => {
+            touched = true;
+            show('main');
+          },
+        },
+        {
+          label: 'Avec KafkaTopic / KafkaUser',
+          on: () => mode === 'yaml',
+          fn: () => {
+            touched = true;
+            show('yaml');
+          },
+        },
         { label: 'partitions: 9', fn: () => resize(9) },
         { label: 'partitions: 3', danger: true, fn: () => resize(3) },
       ]);

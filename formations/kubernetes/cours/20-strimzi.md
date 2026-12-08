@@ -49,9 +49,11 @@ Un second pool `controllers` (rôle `controller`, 3 répliques) porte le quorum 
 ## Topics et utilisateurs déclaratifs
 
 id: entites · type: notion · court: Topics et utilisateurs · apprendre: KafkaTopic et KafkaUser avec l'Entity Operator
-change: + KafkaTopic | + KafkaUser
+change: + Admin à la main | + KafkaTopic | + KafkaUser
 
-L'**Entity Operator** contient deux contrôleurs :
+Sans opérateur, un admin crée les topics et les droits **à la main**, depuis son terminal : `kafka-topics.sh --create`, `kafka-acls.sh --add`, puis il transmet le mot de passe à l'équipe. Rien n'en reste dans Git : on ne sait plus qui a créé quoi ni avec quelle configuration, la recette et la prod divergent, et les identifiants circulent par message.
+
+L'**Entity Operator** remplace ces commandes par des ressources Kubernetes. Il contient deux contrôleurs :
 
 - le **Topic Operator** synchronise des `KafkaTopic` avec les topics réels ;
 - le **User Operator** crée des utilisateurs, leurs identifiants et leurs **ACL** à partir de `KafkaUser`.
