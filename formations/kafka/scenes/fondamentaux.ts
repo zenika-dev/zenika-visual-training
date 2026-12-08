@@ -710,8 +710,8 @@ export default defineScene({
         elect();
       };
       w.legend([
-        ['#d9d2c3', 'heartbeat broker → controller'],
-        [COL.purple, 'métadonnées (Raft)'],
+        ['#d9d2c3', 'heartbeat broker → controller', 'signal'],
+        [COL.purple, 'métadonnées (Raft)', 'signal'],
       ]);
       w.watch([
         [

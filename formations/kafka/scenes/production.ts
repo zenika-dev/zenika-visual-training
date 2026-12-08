@@ -512,7 +512,7 @@ export default defineScene({
         [COL.orange, 'objet'],
         [COL.yellow, 'octets'],
         [COL.purple, 'batch'],
-        [COL.green, 'callback RecordMetadata'],
+        [COL.green, 'callback RecordMetadata', 'signal'],
       ]);
       w.watch([
         ['send', 'send() appelés', () => st.n],

@@ -1666,3 +1666,10 @@ a.dot {
   color: var(--text);
   text-underline-offset: 3px;
 }
+/* Requête en style signal : un trait lumineux plutôt qu'une pastille. */
+.legend i.signal {
+  width: 16px;
+  height: 6px;
+  border-radius: 3px;
+  vertical-align: 1px;
+}

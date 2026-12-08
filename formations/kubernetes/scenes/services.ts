@@ -76,7 +76,7 @@ export default defineScene({
   legend: [
     [K.svc, 'Service'],
     [K.pod, 'pod'],
-    [K.req, 'requête'],
+    [K.req, 'requête', 'signal'],
   ],
   steps: {
     clusterip(w) {

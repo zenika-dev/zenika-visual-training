@@ -69,7 +69,7 @@ export default defineScene({
         showFetch: true,
         groups: [fac()],
       });
-      w.legend([...LEG, ['#fff', 'requête fetch']]);
+      w.legend([...LEG, ['#fff', 'requête fetch', 'signal']]);
       stats(w, st);
     },
 

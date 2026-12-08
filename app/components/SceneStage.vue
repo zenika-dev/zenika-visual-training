@@ -254,8 +254,8 @@ watch(
     </div>
     <div class="stage-foot">
       <div class="legend">
-        <span v-for="[c, l] in ui.legend || scene()?.legend || []" :key="l"
-          ><i :style="{ background: c }"></i>{{ l }}</span
+        <span v-for="[c, l, shape] in ui.legend || scene()?.legend || []" :key="l"
+          ><i :class="shape" :style="{ background: c }"></i>{{ l }}</span
         >
       </div>
       <TransitionGroup name="ctl" tag="div" class="controls">

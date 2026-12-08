@@ -37,8 +37,8 @@ const settled = (w: World, st: PartitionSim, n: number): void => {
 export default defineScene({
   legend: [
     [COL.orange, 'message'],
-    ['#fff', 'requête fetch'],
-    [COL.green, 'acquittement'],
+    ['#fff', 'requête fetch', 'signal'],
+    [COL.green, 'acquittement', 'signal'],
     [COL.red, 'HW = high watermark'],
   ],
   steps: {

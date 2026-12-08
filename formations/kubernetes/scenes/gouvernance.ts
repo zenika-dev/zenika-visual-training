@@ -386,8 +386,8 @@ export default defineScene({
         ['intr', 'Intrusions réussies', () => [intrusions, intrusions ? 'bad' : 'good']],
       ]);
       w.legend([
-        [K.req, 'flux légitime'],
-        [COL.red, 'flux non voulu'],
+        [K.req, 'flux légitime', 'signal'],
+        [COL.red, 'flux non voulu', 'signal'],
         [COL.green, 'câble = flux autorisé'],
       ]);
     },

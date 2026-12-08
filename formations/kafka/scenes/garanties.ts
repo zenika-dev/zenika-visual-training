@@ -11,7 +11,7 @@ import { BROKERS, L, partition, prefill } from './lib/partition';
 export default defineScene({
   legend: [
     [COL.orange, 'message'],
-    [COL.green, 'acquittement'],
+    [COL.green, 'acquittement', 'signal'],
     [COL.red, 'HW'],
   ],
   steps: {
@@ -252,7 +252,7 @@ export default defineScene({
         one(0, false);
       });
       w.legend([
-        [COL.green, 'acquittement'],
+        [COL.green, 'acquittement', 'signal'],
         ['#fff', 'cube en pointillés = doublon'],
       ]);
       w.watch([

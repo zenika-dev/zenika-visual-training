@@ -15,7 +15,7 @@ import { COL, INK } from '@zenika-visual-training/engine/iso';
 import { groupSim, KEYC, type GroupConfig, type GroupSim } from './lib/kit';
 
 const LEG: Legend = [
-  [COL.yellow, 'join / plan / sync'],
+  [COL.yellow, 'join / plan / sync', 'signal'],
   [COL.greenD, '▲ position du groupe'],
 ];
 const fac = (o: Partial<GroupConfig> = {}): GroupConfig => ({
@@ -108,7 +108,7 @@ export default defineScene({
         groups: [fac()],
       });
       w.legend([
-        ['#d9d2c3', 'heartbeat'],
+        ['#d9d2c3', 'heartbeat', 'signal'],
         [COL.green, '+P partition gagnée'],
         [COL.pink, '−P partition perdue'],
       ]);
@@ -129,7 +129,7 @@ export default defineScene({
         groups: [fac({ consumers: 3 })],
       });
       w.legend([
-        ['#d9d2c3', 'heartbeat'],
+        ['#d9d2c3', 'heartbeat', 'signal'],
         [COL.pink, 'exclusion'],
       ]);
       stats(w, st);

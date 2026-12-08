@@ -152,9 +152,10 @@ export type Target = string | Pt | { log: string; off?: number };
 /**
  * Style des requêtes et acks lancés par `fly` :
  * - `classic` : bille en arc (défaut) ;
- * - `signal` : impulsion lumineuse qui suit le câble (ou la ligne droite), pastille quand il y a un texte.
+ * - `signal` : impulsion lumineuse qui suit le câble (ou la ligne droite), pastille quand il y a un texte ;
+ * - `requests` : seuls requêtes et acks passent en `signal`, les messages gardent leur bille en arc.
  */
-export type PacketStyle = 'classic' | 'signal';
+export type PacketStyle = 'classic' | 'signal' | 'requests';
 
 export interface PacketOptions {
   kind?: 'msg' | 'req' | 'ack' | 'batch';
@@ -250,7 +251,12 @@ export interface Control {
   on?: () => boolean;
   danger?: boolean;
 }
-export type Legend = readonly (readonly [color: string, label: string])[];
+/** Forme d'une entrée de légende : pastille (défaut) ou trait, pour les requêtes en style signal. */
+export type LegendShape = 'dot' | 'signal';
+export type Legend = readonly (
+  | readonly [color: string, label: string]
+  | readonly [color: string, label: string, shape: LegendShape]
+)[];
 
 export interface WorldUi {
   metrics: Metric[];

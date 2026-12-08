@@ -794,7 +794,18 @@ export class World {
     }
     const path = L.path,
       len = path.getTotalLength();
-    return this.travel((t) => path.getPointAtLength((o.back ? 1 - t : t) * len), len, o);
+    const look = this.lookOf(o);
+    return this.travel((t) => path.getPointAtLength((o.back ? 1 - t : t) * len), len, {
+      ...o,
+      ...(look ? { look, top: true } : {}),
+    });
+  }
+  /** Rendu d'un paquet selon le style de la formation ; `null` pour la bille en arc classique. */
+  private lookOf(o: PacketOptions): PacketLook | null {
+    const signal = o.kind === 'req' || o.kind === 'ack';
+    if (this.packetStyle === 'classic' || o.kind === 'batch') return null;
+    if (this.packetStyle === 'requests' && !signal) return null;
+    return signal ? (o.text ? 'tag' : 'pulse') : 'dot';
   }
   /**
    * D'une entité à une autre, en vol (arc à l'écran) : pratique entre cartes et blocs.
@@ -809,9 +820,8 @@ export class World {
       return null;
     }
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (this.packetStyle === 'signal' && o.kind !== 'batch') {
-      const signal = o.kind === 'req' || o.kind === 'ack';
-      const look: PacketLook = signal ? (o.text ? 'tag' : 'pulse') : 'dot';
+    const look = this.lookOf(o);
+    if (look) {
       const wire =
         typeof from === 'string' && typeof to === 'string' ? this.wireBetween(from, to) : null;
       if (wire) return this.travel(wire.pt, wire.len, { top: true, ...o, look, end: b });

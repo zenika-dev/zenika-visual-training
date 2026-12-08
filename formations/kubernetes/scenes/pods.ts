@@ -42,7 +42,7 @@ export default defineScene({
   legend: [
     [K.pod, 'conteneur'],
     [K.store, 'volume'],
-    [K.req, 'requête'],
+    [K.req, 'requête', 'signal'],
   ],
   steps: {
     pod(w) {

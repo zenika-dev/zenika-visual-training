@@ -128,7 +128,7 @@ export default defineScene({
   legend: [
     [K.v1, 'pod'],
     [K.svc, 'Service'],
-    [K.req, 'requête'],
+    [K.req, 'requête', 'signal'],
   ],
   steps: {
     sigterm(w) {
