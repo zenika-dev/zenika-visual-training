@@ -3,7 +3,7 @@
  * Une fonction par étape de cours/18-gitops.md.
  */
 import { COL } from '@zenika-visual-training/engine/iso';
-import { defineScene } from '@zenika-visual-training/engine/types';
+import { defineScene, type RichLine } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
 import { createActor, setup } from 'xstate';
 import { fluxMachine } from './gitops/flux-machine';
@@ -621,59 +621,136 @@ export default defineScene({
     argocd(w) {
       const b = board(w);
       const clusters = ['dev', 'recette', 'prod'] as const;
-      const synced = [true, true, true];
-      let v = 0;
+      /** Version dans Git, version connue d'Argo CD, version appliquée sur chaque cluster. */
+      let gitV = 0;
+      let seenV = 0;
+      const applied = [0, 0, 0];
+      let webhook = false;
+      const name = (n: number): string => 'v' + String(n + 1);
       const draw = (): void => {
         b.put(
           comp('dev', -18, -8, K.client, 'développeur'),
-          comp('git', -11, -8, COL.purple, 'Git'),
-          comp('argo', -3, -8, ARGO, 'Argo CD', { label: 'serveur central' }),
+          comp('git', -11, -8, COL.purple, 'Git', { label: 'main : ' + name(gitV) }),
+          comp('argo', -3, -8, ARGO, 'Argo CD', {
+            label: webhook ? 'webhook + interrogation (3 min)' : 'interroge Git toutes les 3 min',
+          }),
           card(
             'ui',
             -14,
             0,
             'interface Argo CD',
-            clusters.map((c, i) => [
-              [('web-' + c).padEnd(13), MUTED],
-              synced[i] ? ['Synced', COL.greenD, true] : ['OutOfSync', COL.red, true],
-              '  Healthy',
-            ]),
-            { w: 240 },
+            [
+              [
+                ['dernier commit vu : ', MUTED],
+                [name(seenV), '#1d1b18', true],
+              ],
+              ...clusters.map((c, i): RichLine => [
+                [('web-' + c).padEnd(13), MUTED],
+                applied[i] === seenV ? ['Synced', COL.greenD, true] : ['OutOfSync', COL.red, true],
+                '  Healthy',
+              ]),
+            ],
+            { w: 250 },
           ),
         ).wire(wire('dev', 'git'), wire('argo', 'git'));
         clusters.forEach((c, i) => {
-          cluster(b, 'c-' + c, 5 + i * 0.5, -15 + i * 6, c, 2, synced[i] ? v : Math.max(0, v - 1));
+          cluster(b, 'c-' + c, 5 + i * 0.5, -15 + i * 6, c, 2, applied[i] ?? 0);
           b.wire(wire('argo', 'c-' + c));
         });
         b.draw();
       };
+      /** Argo CD apprend le nouveau commit : les applications passent OutOfSync, puis il synchronise. */
+      const detect = (): void => {
+        if (gitV === seenV) return;
+        seenV = gitV;
+        w.flash('argo', 'nouveau commit ' + name(seenV) + ' : OutOfSync', COL.pink, { ms: 1400 });
+        draw();
+        clusters.forEach((c, i) => {
+          w.after(900 + i * 700, () => {
+            w.fly('argo', 'c-' + c, {
+              kind: 'req',
+              color: ARGO,
+              text: 'sync ' + name(seenV),
+              dur: 0.7,
+              onArrive: () => {
+                applied[i] = seenV;
+                draw();
+              },
+            });
+          });
+        });
+      };
+      /** Interrogation périodique (3 min en vrai, quelques secondes ici). */
+      const poll = (): void => {
+        w.fly('argo', 'git', {
+          kind: 'req',
+          color: ARGO,
+          text: 'quoi de neuf sur main ?',
+          dur: 0.7,
+          pop: false,
+          onArrive: () => {
+            if (gitV === seenV) {
+              w.flash('git', 'rien de neuf', '#fff', { ms: 700 });
+              return;
+            }
+            w.fly('git', 'argo', {
+              kind: 'ack',
+              color: COL.purple,
+              text: name(gitV),
+              dur: 0.6,
+              pop: false,
+              onArrive: detect,
+            });
+          },
+        });
+      };
+      const push = (): void => {
+        commit(w, 'commit ' + name(gitV + 1), () => {
+          gitV++;
+          w.pulse('git');
+          draw();
+          if (webhook)
+            w.fly('git', 'argo', {
+              kind: 'req',
+              color: COL.purple,
+              text: 'webhook : push sur main',
+              dur: 0.6,
+              pop: false,
+              onArrive: detect,
+            });
+        });
+      };
       draw();
       b.draw(true);
       w.every(
-        6500,
+        4500,
         () => {
-          commit(w, 'v' + String(v + 2), () => {
-            v++;
-            synced.fill(false);
-            draw();
-          });
-          clusters.forEach((c, i) => {
-            w.after(1800 + i * 900, () => {
-              w.fly('argo', 'c-' + c, {
-                kind: 'req',
-                color: ARGO,
-                text: 'sync',
-                dur: 0.7,
-                onArrive: () => {
-                  synced[i] = true;
-                  draw();
-                },
-              });
-            });
-          });
+          poll();
         },
-        900,
+        2500,
       );
+      w.every(9000, push, 1200);
+      w.controls([
+        { label: 'Nouveau commit', fn: push },
+        {
+          label: 'Webhook Git',
+          on: () => webhook,
+          fn: () => {
+            webhook = !webhook;
+            draw();
+          },
+        },
+      ]);
+      w.watch([
+        [
+          'retard',
+          'Argo CD connaît',
+          () =>
+            gitV === seenV
+              ? ['le dernier commit', 'good']
+              : [`${name(seenV)} (Git : ${name(gitV)})`, 'bad'],
+        ],
+      ]);
     },
   },
 });

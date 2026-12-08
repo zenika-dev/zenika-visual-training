@@ -131,9 +131,11 @@ image: registry.example.com/web:1.5.0 # {"$imagepolicy": "flux-system:web"}
 ## Et Argo CD ?
 
 id: argocd · type: compromis · court: Argo CD · apprendre: Comparer Flux et Argo CD
-change: + Argo CD et son interface
+change: + Argo CD et son interface | + Interrogation de Git ou webhook
 
 **Argo CD** (CNCF, gradué lui aussi) suit les mêmes principes avec une autre approche : un serveur central, une **interface web** riche, et une ressource `Application`.
+
+Pour savoir qu'un commit est arrivé, Argo CD **interroge le dépôt** toutes les 3 minutes par défaut (`timeout.reconciliation`). Pour réagir tout de suite, on configure un **webhook** chez le fournisseur Git (GitHub, GitLab…) : chaque push prévient Argo CD, qui compare alors le dépôt au cluster.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
