@@ -4,6 +4,7 @@
  */
 import { COL } from '@zenika-visual-training/engine/iso';
 import { defineScene } from '@zenika-visual-training/engine/types';
+import type { RichLine } from '@zenika-visual-training/engine/types';
 import type { World } from '@zenika-visual-training/engine/world';
 import {
   board,
@@ -28,6 +29,9 @@ interface Hpa {
   f: Fleet;
   load: number; // charge totale, en « cœurs × 100 »
   history: number[];
+  /** CPU d'un pod, en % de ses requests : la charge n'est jamais parfaitement répartie. */
+  cpuOf(i: number): number;
+  /** Moyenne sur tous les pods : ce que le HPA compare à la cible. */
   cpu(): number;
   redraw(): void;
   scaleTo(n: number): void;
@@ -41,18 +45,36 @@ function hpa(w: World, min = 2, max = 8): Hpa {
     f,
     load: 100,
     history: [],
-    cpu: () => Math.round(h.load / Math.max(1, f.pods.length)),
+    cpuOf: (i) =>
+      Math.round((h.load / Math.max(1, f.pods.length)) * (SHARE[i % SHARE.length] ?? 1)),
+    cpu: () => {
+      const n = f.pods.length;
+      if (!n) return 0;
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += h.cpuOf(i);
+      return Math.round(sum / n);
+    },
     redraw() {
       const c = h.cpu();
+      const each = f.pods.map((_, i) => `${h.cpuOf(i)} %`);
       b.put(
         comp('users', -14, -7, K.client, 'utilisateurs'),
         comp('hpa', -6, -12, COL.yellow, 'HPA', { label: 'cible 50 % CPU' }),
+        comp('metrics', -6, -5, COL.purple, 'metrics-server', {
+          label: 'CPU de chaque pod',
+        }),
         card(
           'formula',
           4,
           -14,
           'calcul',
           [
+            [['CPU mesuré : ', MUTED], each.slice(0, 4).join(' · ')],
+            ...(each.length > 4 ? [suite(each.slice(4).join(' · '))] : []),
+            [
+              ['moyenne : ', MUTED],
+              [`${c} %`, '#1d1b18', true],
+            ],
             [
               ['⌈ ', MUTED],
               `${f.pods.length} × ${c} % / 50 %`,
@@ -65,16 +87,16 @@ function hpa(w: World, min = 2, max = 8): Hpa {
             ],
             [['répliques : ', MUTED], spark(h.history)],
           ],
-          { w: 230 },
+          { w: 250 },
         ),
         ...f.specs({
-          podPatch: () => ({
-            badge: `${c} %`,
-            badgeFill: c > 70 ? COL.pink : c > 50 ? COL.yellow : COL.green,
-          }),
+          podPatch: (p) => {
+            const v = h.cpuOf(f.pods.indexOf(p));
+            return { label: `${v} %`, labelFill: heat(v) };
+          },
         }),
       )
-        .wire(wire('hpa', 'users', { hidden: true }))
+        .wire(wire('hpa', 'users', { hidden: true }), wire('metrics', 'hpa'))
         .draw();
     },
     scaleTo(n) {
@@ -102,6 +124,42 @@ function hpa(w: World, min = 2, max = 8): Hpa {
   return h;
 }
 
+/** Part de la charge reçue par chaque pod (rang 0, 1, 2…), autour de 1. */
+const SHARE = [1.12, 0.88, 1.05, 0.95, 1.1, 0.9, 1.04, 0.96] as const;
+/** Suite d'une ligne de la carte, alignée sous la valeur. */
+const suite = (text: string): RichLine => [['             ', MUTED], text];
+const heat = (v: number): string => (v > 70 ? COL.pink : v > 50 ? COL.yellow : COL.green);
+
+/**
+ * Une boucle du HPA : chaque pod remonte son CPU au metrics-server, qui sert la moyenne au HPA ;
+ * le HPA applique la formule et ajuste le nombre de répliques.
+ */
+function collect(w: World, h: Hpa): void {
+  h.f.pods.forEach((p, i) => {
+    w.after(i * 70, () => {
+      if (h.f.pods.includes(p))
+        w.fly(p.id, 'metrics', { kind: 'req', color: heat(h.cpuOf(i)), dur: 0.6, pop: false });
+    });
+  });
+  w.after(h.f.pods.length * 70 + 650, () => {
+    w.pulse('metrics');
+    const avg = h.cpu();
+    w.fly('metrics', 'hpa', {
+      kind: 'req',
+      color: COL.purple,
+      text: `moyenne ${avg} %`,
+      dur: 0.6,
+      pop: false,
+      onArrive: () => {
+        const n = h.f.pods.length;
+        h.scaleTo(Math.ceil((n * avg) / 50));
+        if (h.f.pods.length !== n)
+          w.flash('hpa', `${n} → ${h.f.pods.length} répliques`, COL.yellow, { ms: 1300 });
+      },
+    });
+  });
+}
+
 /** Trafic proportionnel à la charge. */
 function users(w: World, h: Hpa): void {
   let k = 0;
@@ -121,6 +179,7 @@ export default defineScene({
   legend: [
     [K.v1, 'pod'],
     [COL.yellow, 'autoscaler'],
+    [COL.purple, 'metrics-server'],
   ],
   steps: {
     hpa(w) {
@@ -129,15 +188,9 @@ export default defineScene({
       h.b.draw(true);
       users(w, h);
       w.every(
-        1600,
+        2600,
         () => {
-          w.fly('hpa', h.f.pods[0]?.id ?? 'hpa', {
-            kind: 'req',
-            color: COL.yellow,
-            dur: 0.5,
-            pop: false,
-          });
-          h.scaleTo(Math.ceil((h.f.pods.length * h.cpu()) / 50));
+          collect(w, h);
         },
         1600,
       );

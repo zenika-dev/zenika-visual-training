@@ -11,7 +11,7 @@ scene: autoscaling
 ## Le HorizontalPodAutoscaler
 
 id: hpa · type: solution · court: HPA · apprendre: Ajuster le nombre de répliques à la charge
-change: + HPA cible 50 % CPU | + Boutons de charge
+change: + HPA cible 50 % CPU | + metrics-server | + Boutons de charge
 
 Le **HPA** ajuste le nombre de répliques d'un Deployment (ou StatefulSet) selon une métrique. Toutes les 15 secondes, il applique :
 
@@ -35,7 +35,7 @@ spec:
         target: { type: Utilization, averageUtilization: 50 }
 ```
 
-Le pourcentage est calculé **par rapport aux requests** : sans requests CPU, pas de HPA CPU. Les métriques viennent du **metrics-server** ; des métriques métier (requêtes par seconde) passent par un adaptateur Prometheus.
+Le kubelet de chaque nœud mesure le CPU de ses pods ; le **metrics-server** collecte ces mesures et le HPA lit la **moyenne sur tous les pods** du Deployment (`averageUtilization`). Le pourcentage est calculé **par rapport aux requests** : sans requests CPU, pas de HPA CPU. Des métriques métier (requêtes par seconde) passent par un adaptateur Prometheus.
 
 > [!TIP]
 > Ne fixez pas `replicas` dans le Deployment quand un HPA le pilote : chaque `kubectl apply` le remettrait à la valeur du fichier.

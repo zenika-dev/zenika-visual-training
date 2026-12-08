@@ -212,6 +212,13 @@ export default defineGlossaire({
     motifs: [/^HPA/],
     lecon: 'autoscaling',
   },
+  metricsServer: {
+    titre: 'metrics-server',
+    texte:
+      'Collecte régulièrement le CPU et la mémoire de **chaque pod**, mesurés par le kubelet de chaque nœud, et les expose dans l’API `metrics.k8s.io`. Le HPA y lit la consommation de tous les pods et en fait la **moyenne** ; c’est aussi ce qu’affiche `kubectl top`.',
+    motifs: [/^metrics-server$/, /^metrics$/],
+    lecon: 'autoscaling',
+  },
   vpa: {
     titre: 'VerticalPodAutoscaler (VPA)',
     texte:
