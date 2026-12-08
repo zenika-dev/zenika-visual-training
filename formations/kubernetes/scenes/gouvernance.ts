@@ -450,63 +450,242 @@ export default defineScene({
     },
 
     'pod-security'(w) {
+      // Chaque pod passe les DEUX contrôles d'admission, dans l'ordre :
+      // 1. Pod Security (intégré à l'api-server), 2. Kyverno (webhook). Le premier refus arrête tout.
       const b = board(w);
-      b.put(
-        kubectl(-16, -2),
-        controlPlane(-9.2, -3.2, 4.4, 4.4),
-        apiServer(-8, -2),
-        comp('pss', -8, -9, COL.green, 'Pod Security', { fs: 8.5, label: 'restricted' }),
-        comp('kyv', -1, -9, COL.purple, 'Kyverno', { label: 'registre interne' }),
-        pad('ns', 0, -3, 10, 6, 'namespace prod'),
-      )
-        .wire(wire('kubectl', 'api'), wire('api', 'pss'), wire('api', 'kyv'))
-        .draw(true);
-      const cases: readonly { text: string; reason: string | null }[] = [
-        { text: 'image: registry.zenika.com/web', reason: null },
-        { text: 'privileged: true', reason: 'refusé par Pod Security (restricted)' },
+      interface Case {
+        name: string;
+        fields: readonly (readonly [string, string])[];
+        /** Champ en cause, mis en avant dans le manifeste. */
+        bad: string | null;
+        pss: string | null;
+        kyverno: string | null;
+      }
+      const cases: readonly Case[] = [
         {
-          text: 'image: docker.io/nginx:latest',
-          reason: 'refusé par Kyverno : registre non autorisé',
+          name: 'web',
+          fields: [
+            ['image', 'registry.zenika.com/web:1.4'],
+            ['runAsNonRoot', 'true'],
+          ],
+          bad: null,
+          pss: null,
+          kyverno: null,
         },
-        { text: 'runAsUser: 0', reason: 'refusé par Pod Security (restricted)' },
+        {
+          name: 'debug',
+          fields: [
+            ['image', 'registry.zenika.com/debug'],
+            ['privileged', 'true'],
+          ],
+          bad: 'privileged',
+          pss: 'privileged interdit',
+          kyverno: null,
+        },
+        {
+          name: 'nginx',
+          fields: [
+            ['image', 'docker.io/nginx:latest'],
+            ['runAsNonRoot', 'true'],
+          ],
+          bad: 'image',
+          pss: null,
+          kyverno: 'registre non autorisé',
+        },
+        {
+          name: 'outil',
+          fields: [
+            ['image', 'registry.zenika.com/outil'],
+            ['runAsUser', '0 (root)'],
+          ],
+          bad: 'runAsUser',
+          pss: 'root interdit',
+          kyverno: null,
+        },
       ];
-      let i = 0;
+      type Step = 'wait' | 'ok' | 'ko' | 'skip';
+      let current: Case | null = null;
+      let pssStep: Step = 'wait';
+      let kyvStep: Step = 'wait';
+      let admitted = 0;
+      let refused = 0;
       let placed = 0;
+      const mark = (st: Step): readonly [string, string] =>
+        st === 'ok'
+          ? ['✓ ', COL.greenD]
+          : st === 'ko'
+            ? ['✗ ', COL.red]
+            : st === 'skip'
+              ? ['– ', MUTED]
+              : ['… ', MUTED];
+      const draw = (): void => {
+        const c = current;
+        const [pm, pc] = mark(pssStep);
+        const [km, kc] = mark(kyvStep);
+        b.put(
+          kubectl(-17, -2),
+          controlPlane(-12.4, -9.4, 4.6, 8.8),
+          apiServer(-11, -2),
+          comp('pss', -11, -7.6, COL.green, 'Pod Security', {
+            fs: 8.5,
+            label: 'intégré · restricted',
+          }),
+          // Kyverno n'est pas dans le control plane : ce sont des pods du cluster, appelés en webhook
+          pad('ns-kyv', -5, -14, 5, 4, 'namespace kyverno'),
+          pod('kyv', -3.2, -12.6, COL.purple, { label: 'kyverno', scale: 1.3 }),
+          pad('ns', 1, -4, 10, 6, 'namespace prod'),
+          card(
+            'man',
+            -20,
+            -12,
+            c ? `Pod ${c.name} soumis` : 'Pod soumis',
+            c
+              ? c.fields.map(([k, v]): RichLine => [
+                  [k + ': ', MUTED],
+                  [v, k === c.bad ? COL.red : '#1d1b18', k === c.bad],
+                ])
+              : [[['en attente', MUTED]]],
+            { w: 250 },
+          ),
+          card(
+            'chk',
+            3,
+            -15,
+            "Contrôles d'admission",
+            [
+              [
+                [pm, pc, true],
+                ['1. Pod Security restricted', '#1d1b18'],
+                ...(c?.pss && pssStep === 'ko' ? [['  ' + c.pss, COL.red] as const] : []),
+              ],
+              [
+                [km, kc, true],
+                ['2. Kyverno registre-interne', '#1d1b18'],
+                ...(c?.kyverno && kyvStep === 'ko' ? [['  ' + c.kyverno, COL.red] as const] : []),
+                ...(kyvStep === 'skip' ? [['  pas atteint', MUTED] as const] : []),
+              ],
+            ],
+            { w: 360 },
+          ),
+        )
+          .wire(
+            wire('kubectl', 'api'),
+            wire('api', 'pss'),
+            wire('api', 'kyv', { label: 'webhook HTTPS' }),
+            wire('api', 'ns'),
+          )
+          .draw();
+      };
+      const reject = (c: Case, by: string, why: string): void => {
+        refused++;
+        w.flash(by, '✗ ' + why, COL.pink, { ms: 1800 });
+        w.fly('api', 'kubectl', { kind: 'ack', color: COL.red, text: '403', dur: 0.7 });
+        w.after(1500, () => w.flash('kubectl', `pod ${c.name} refusé`, COL.pink, { ms: 1500 }));
+      };
+      const admit = (c: Case): void => {
+        admitted++;
+        w.flash('api', 'admis', COL.green, { ms: 1000 });
+        const k = placed++ % 6;
+        w.fly('api', 'ns', {
+          kind: 'req',
+          color: COL.green,
+          dur: 0.7,
+          onArrive: () => {
+            b.put(
+              pod('ok' + k, 2.5 + (k % 3) * 2.4, -2.5 + Math.floor(k / 3) * 2.2, K.pod, {
+                label: c.name,
+              }),
+            ).draw();
+          },
+        });
+      };
+      // contrôle 2 : l'api-server appelle le webhook Kyverno
+      const checkKyverno = (c: Case): void => {
+        w.fly('api', 'kyv', {
+          kind: 'req',
+          color: COL.purple,
+          text: 'image ?',
+          dur: 0.6,
+          onArrive: () => {
+            kyvStep = c.kyverno ? 'ko' : 'ok';
+            draw();
+            w.fly('kyv', 'api', {
+              kind: 'ack',
+              color: c.kyverno ? COL.red : COL.green,
+              dur: 0.6,
+              onArrive: () => {
+                if (c.kyverno) reject(c, 'kyv', c.kyverno);
+                else admit(c);
+              },
+            });
+          },
+        });
+      };
+      // contrôle 1 : Pod Security, dans l'api-server
+      const checkPss = (c: Case): void => {
+        w.fly('api', 'pss', {
+          kind: 'req',
+          color: COL.green,
+          text: 'sécurité ?',
+          dur: 0.5,
+          onArrive: () => {
+            pssStep = c.pss ? 'ko' : 'ok';
+            draw();
+            w.fly('pss', 'api', {
+              kind: 'ack',
+              color: c.pss ? COL.red : COL.green,
+              dur: 0.5,
+              onArrive: () => {
+                if (c.pss) {
+                  kyvStep = 'skip';
+                  draw();
+                  reject(c, 'pss', c.pss);
+                } else checkKyverno(c);
+              },
+            });
+          },
+        });
+      };
+      const submit = (c: Case): void => {
+        current = c;
+        pssStep = 'wait';
+        kyvStep = 'wait';
+        draw();
+        w.fly('kubectl', 'api', {
+          kind: 'req',
+          color: K.req,
+          text: 'pod ' + c.name,
+          dur: 0.8,
+          onArrive: () => checkPss(c),
+        });
+      };
+      draw();
+      b.draw(true);
+      let i = 0;
+      let manual = false;
       w.every(
-        3000,
+        6500,
         () => {
+          if (manual) return;
           const c = cases[i++ % cases.length];
-          if (!c) return;
-          w.fly('kubectl', 'api', {
-            kind: 'req',
-            color: c.reason ? COL.red : K.req,
-            text: c.text,
-            dur: 0.8,
-            onArrive: () => {
-              w.fly('api', c.reason?.includes('Kyverno') ? 'kyv' : 'pss', {
-                kind: 'req',
-                color: K.probe,
-                dur: 0.5,
-                pop: false,
-              });
-              w.after(600, () => {
-                if (c.reason) {
-                  w.flash('api', c.reason, COL.pink, { ms: 1800 });
-                  return;
-                }
-                const k = placed++ % 6;
-                b.put(
-                  pod('ok' + k, 1.5 + (k % 3) * 2.4, -1.5 + Math.floor(k / 3) * 2.2, K.pod, {
-                    label: 'web',
-                  }),
-                ).draw();
-                w.flash('api', 'admis', COL.green, { ms: 1000 });
-              });
-            },
-          });
+          if (c) submit(c);
         },
-        500,
+        600,
       );
+      w.controls(
+        cases.map((c) => ({
+          label: `Soumettre ${c.name}`,
+          danger: Boolean(c.pss ?? c.kyverno),
+          fn: () => {
+            manual = true;
+            submit(c);
+          },
+        })),
+      );
+      w.watch([
+        ['ok', 'Pods admis', () => [admitted, admitted ? 'good' : '']],
+        ['ko', 'Pods refusés', () => [refused, refused ? 'bad' : '']],
+      ]);
     },
   },
 });

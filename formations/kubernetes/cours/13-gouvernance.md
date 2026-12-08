@@ -111,7 +111,7 @@ Au-delà du quota, la création est **refusée** par l'api-server (`exceeded quo
 ## Pod Security et politiques
 
 id: pod-security · type: notion · court: Pod Security · apprendre: Refuser les pods dangereux à l'admission
-change: + Pod Security « restricted » | + Kyverno
+change: + Deux contrôles d'admission en série | + Pods à soumettre
 
 Les **Pod Security Standards** définissent trois niveaux : `privileged` (tout permis), `baseline` (pas de privilèges évidents : pas de `hostPath`, pas de `privileged: true`), `restricted` (non-root, capabilities retirées…). On les applique par **label de namespace** :
 
@@ -137,6 +137,8 @@ spec:
             containers:
               - image: 'registry.zenika.com/*'
 ```
+
+Dans le schéma, **chaque** pod passe les deux contrôles, dans l'ordre : Pod Security (intégré à l'api-server), puis Kyverno (appelé en webhook). Le premier refus arrête tout et renvoie un `403` : `debug` et `outil` n'atteignent jamais Kyverno, `nginx` passe Pod Security mais pas Kyverno.
 
 > [!TIP]
 > Commencez en mode audit (`warn`, `Audit`) pour mesurer, puis passez en `enforce`.
