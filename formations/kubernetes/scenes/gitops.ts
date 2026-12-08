@@ -34,9 +34,9 @@ function cluster(
   label: string,
   n: number,
   v: number,
-  o: { max?: number; tag?: string } = {},
+  o: { max?: number; tag?: string; w?: number } = {},
 ): void {
-  b.put(pad(id, x, y, 7, 4, label, { color: '#f6f7fb' }));
+  b.put(pad(id, x, y, o.w ?? 7, 4, label, { color: '#f6f7fb' }));
   for (let i = 0; i < (o.max ?? 4); i++) {
     const pid = `${id}-p${i}`;
     if (i < n)
@@ -223,6 +223,8 @@ export default defineScene({
         });
         b.draw();
       };
+      /** La prochaine vérification vient-elle d'un clic sur `flux reconcile` ? */
+      let manual = false;
       const actor = createActor(
         fluxMachine.provide({
           actions: {
@@ -231,7 +233,15 @@ export default defineScene({
             },
             showCommitReceived: () => w.pulse('git'),
             checkGit: ({ self }) => {
-              w.fly('src', 'git', { kind: 'req', color: FLUX, dur: 0.6, pop: false });
+              // la vérification de Git : sur demande (doré) ou à l'intervalle
+              w.fly('src', 'git', {
+                kind: 'req',
+                color: manual ? COL.gold : FLUX,
+                text: manual ? 'git fetch · flux reconcile' : 'git fetch · interval',
+                dur: 0.7,
+                pop: false,
+              });
+              manual = false;
               w.after(700, () => self.send({ type: 'GIT_CHECK_FINISHED' }));
             },
             showNoChanges: () => w.flash('src', 'rien de neuf', '#fff', { ms: 800 }),
@@ -274,9 +284,21 @@ export default defineScene({
       draw(sourceRevision, appliedRevision);
       b.draw(true);
 
-      const reconcile = (): void => actor.send({ type: 'RECONCILE_REQUESTED' });
+      /** `flux reconcile` : on demande à Flux d'aller voir Git tout de suite, sans attendre l'intervalle. */
+      const reconcile = (): void => {
+        if (!actor.getSnapshot().matches('idle')) {
+          w.flash('src', 'déjà en cours', '#fff', { ms: 900 });
+          return;
+        }
+        manual = true;
+        w.flash('src', 'flux reconcile', COL.gold, { ms: 900 });
+        actor.send({ type: 'RECONCILE_REQUESTED' });
+      };
+      const tick = (): void => {
+        actor.send({ type: 'RECONCILE_REQUESTED' });
+      };
       const push = (): void => actor.send({ type: 'COMMIT_REQUESTED' });
-      w.every(3600, reconcile, 1200);
+      w.every(7000, tick, 1200);
       w.after(2200, push);
       w.controls([
         { label: 'Nouveau commit', fn: push },
@@ -292,26 +314,39 @@ export default defineScene({
       let suspended = false;
       const draw = (): void => {
         b.put(
+          comp('dev', -20, -12, K.client, 'développeur'),
           comp('git', -14, -8, COL.purple, 'Git'),
-          comp('kust', -6, -12, FLUX, 'kustomize', { fs: 9, label: 'toutes les 10 min' }),
+          comp('kust', -6, -12, FLUX, 'kustomize', {
+            fs: 9,
+            label: 'toutes les 10 min · prune: true',
+          }),
           card(
             'repo',
             -16,
             -1,
-            'overlays/prod',
+            'Git · overlays/prod',
             [
-              [['deployment.yaml  ', MUTED], 'replicas: 3'],
+              [['deployment.yaml ', MUTED], '→ 3 pods web'],
               cmInGit
-                ? [['configmap.yaml   ', MUTED], 'web-config']
-                : [['configmap.yaml supprimé', COL.red]],
+                ? [['configmap.yaml  ', MUTED], '→ ConfigMap web-config']
+                : [['configmap.yaml  supprimé du dépôt', COL.red]],
             ],
-            { w: 230 },
+            { w: 270 },
           ),
-          cm ? comp('cm', 9, -10, K.cfg, 'ConfigMap', { fs: 9, label: 'web-config' }) : null,
+          cm
+            ? comp('cm', 6.2, -5.4, K.cfg, 'ConfigMap', {
+                fs: 9,
+                label: cmInGit ? 'web-config' : 'web-config · orpheline',
+                ...(cmInGit ? {} : { labelFill: COL.pink }),
+              })
+            : null,
         );
-        if (!cm) b.del('cm');
-        b.wire(wire('kust', 'git'), wire('kust', 'prod'));
-        cluster(b, 'prod', 0, -6, suspended ? 'prod (suspendu)' : 'namespace prod', replicas, 0);
+        if (!cm) b.del('cm').unwire('kust>cm');
+        b.wire(wire('dev', 'git'), wire('kust', 'git'), wire('kust', 'prod'));
+        cluster(b, 'prod', 0, -6, suspended ? 'prod (suspendu)' : 'namespace prod', replicas, 0, {
+          max: 3,
+          w: 9.6,
+        });
         b.draw();
       };
       draw();
@@ -323,21 +358,31 @@ export default defineScene({
           w.fly('kust', 'prod', {
             kind: 'req',
             color: FLUX,
+            text: replicas !== 3 ? 'apply : replicas 3' : null,
             dur: 0.6,
             pop: false,
             onArrive: () => {
-              if (replicas !== 3) {
-                replicas = 3;
-                w.flash('kust', 'dérive corrigée : replicas 3', COL.yellow, { ms: 1600 });
-                draw();
-              } else if (cm && !cmInGit) {
-                w.burst('cm', 'fail');
-                cm = false;
-                w.flash('kust', 'prune : ConfigMap supprimée', COL.yellow, { ms: 1600 });
-                draw();
-              }
+              if (replicas === 3) return;
+              replicas = 3;
+              w.flash('prod', 'dérive corrigée : replicas 3', COL.yellow, { ms: 1600 });
+              draw();
             },
           });
+          // prune: true : ce qui n'est plus dans Git est retiré du cluster
+          if (cm && !cmInGit)
+            w.fly('kust', 'cm', {
+              kind: 'req',
+              color: COL.red,
+              text: 'prune',
+              dur: 0.7,
+              pop: false,
+              onArrive: () => {
+                w.burst('cm', 'fail');
+                cm = false;
+                w.flash('kust', 'prune : ConfigMap supprimée du cluster', COL.yellow, { ms: 1800 });
+                draw();
+              },
+            });
         },
         1500,
       );
@@ -352,11 +397,20 @@ export default defineScene({
           },
         },
         {
-          label: 'Supprimer du dépôt',
+          label: 'git rm configmap.yaml',
           fn: () => {
-            cmInGit = false;
-            w.pulse('git');
-            draw();
+            if (!cmInGit) return;
+            w.fly('dev', 'git', {
+              kind: 'msg',
+              color: K.cfg,
+              text: 'git rm configmap.yaml + push',
+              dur: 0.7,
+              onArrive: () => {
+                cmInGit = false;
+                w.pulse('git');
+                draw();
+              },
+            });
           },
         },
         {
@@ -383,7 +437,11 @@ export default defineScene({
           'etat',
           'État',
           () =>
-            replicas !== 3 || (cm && !cmInGit) ? ['dérive', 'bad'] : ['conforme à Git', 'good'],
+            replicas !== 3
+              ? ['dérive : replicas', 'bad']
+              : cm && !cmInGit
+                ? ['ConfigMap orpheline', 'bad']
+                : ['conforme à Git', 'good'],
         ],
       ]);
     },

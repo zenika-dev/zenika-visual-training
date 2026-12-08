@@ -76,11 +76,18 @@ flux reconcile kustomization web-prod --with-source   # sans attendre l'interval
 ## La dérive corrigée
 
 id: derive · type: solution · court: Dérive · apprendre: Ce qui arrive aux changements faits à la main
-change: + Bouton « kubectl edit » | + Bouton « Supprimer du dépôt »
+change: + Bouton « kubectl edit » | + Bouton « git rm configmap.yaml »
 
 Quelqu'un passe `replicas` de 3 à 1 avec `kubectl edit` en production. À la boucle suivante, le kustomize-controller réapplique ce que dit Git : **la dérive est corrigée**.
 
-Avec `prune: true`, un objet **supprimé du dépôt** est aussi supprimé du cluster. Sans lui, il resterait orphelin.
+Avec `prune: true`, un objet **supprimé du dépôt** est aussi supprimé du cluster. Par exemple, le développeur retire la ConfigMap de l'overlay (et sa ligne dans `kustomization.yaml`) :
+
+```bash
+git rm web/overlays/prod/configmap.yaml
+git commit -m "web : retire web-config" && git push
+```
+
+La ConfigMap `web-config` existe encore dans le namespace, mais plus dans Git : elle est **orpheline**. Au cycle suivant, Flux la supprime (_prune_). Sans `prune: true`, elle resterait indéfiniment dans le cluster.
 
 ```bash
 flux diff kustomization web-prod --path ./web/overlays/prod   # ce qui changerait
