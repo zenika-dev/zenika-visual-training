@@ -190,44 +190,150 @@ export default defineScene({
 
     choisir(w) {
       const b = board(w);
-      b.put(
-        comp('helm', -10, -6, COL.purple, 'Helm', { label: 'modèles + valeurs' }),
-        comp('kust', -10, 2, COL.green, 'Kustomize', { label: 'base + patchs' }),
-        comp('git', -18, -2, K.client, 'Git'),
-        comp('flux', -2, -2, COL.yellow, 'Flux / Argo CD', { fs: 8.5 }),
-      ).wire(
-        wire('git', 'helm'),
-        wire('git', 'kust'),
-        wire('helm', 'flux'),
-        wire('kust', 'flux'),
-        wire('flux', 'ns-prod'),
-      );
-      targets(
-        b,
-        ENVS.map((e) => e.tag),
-      );
-      b.draw(true);
-      w.every(
-        3000,
-        () => {
-          const viaHelm = Math.random() < 0.5;
-          w.fly('git', viaHelm ? 'helm' : 'kust', {
-            kind: 'msg',
-            color: K.req,
-            dur: 0.6,
-            onArrive: () => {
-              w.fly(viaHelm ? 'helm' : 'kust', 'flux', {
-                kind: 'msg',
-                color: K.req,
-                dur: 0.6,
-                onArrive: () => {
-                  w.fly('flux', 'ns-prod', { kind: 'msg', color: K.req, dur: 0.7 });
-                },
-              });
-            },
-          });
+      /** Trois besoins concrets ; chacun montre l'outil qui y répond et ce qui circule. */
+      const CASES = [
+        {
+          label: 'Installer cert-manager',
+          tool: 'helm',
+          why: [
+            [['Helm', '#6a55c9', true], ' : le chart est écrit et maintenu par l’éditeur'],
+            [['→ ', MUTED], 'on ne règle que quelques values'],
+            [['→ ', MUTED], 'helm upgrade / helm rollback intégrés'],
+          ],
         },
-        600,
+        {
+          label: 'Mon appli sur 3 environnements',
+          tool: 'kust',
+          why: [
+            [['Kustomize', COL.greenD, true], ' : du YAML pur, une base + des patchs'],
+            [['→ ', MUTED], 'quelques différences par environnement'],
+            [['→ ', MUTED], 'on lit exactement ce qui sera déployé'],
+          ],
+        },
+        {
+          label: 'Chart tiers + patch maison',
+          tool: 'both',
+          why: [
+            [['Les deux', COL.greenD, true], ' : Kustomize rend le chart (helmCharts:)'],
+            [['→ ', MUTED], 'puis applique le patch maison par-dessus'],
+            [['→ ', MUTED], 'pratique pour imposer les règles de la plateforme'],
+          ],
+        },
+      ] as const;
+      let sc = 0;
+      let manual = false;
+      const draw = (): void => {
+        const c = CASES[sc] ?? CASES[0];
+        const helmOn = c.tool !== 'kust',
+          kustOn = c.tool !== 'helm';
+        b.put(
+          comp('repo', -13, -12, K.client, 'charts', { label: 'dépôt : jetstack, bitnami…' }),
+          comp('git', -13, -1, K.client, 'Git', { label: 'ton appli' }),
+          comp('helm', -5, -12, COL.purple, 'Helm', {
+            label: 'chart + values',
+            dim: c.tool !== 'helm',
+          }),
+          comp('kust', -5, -1, COL.green, 'Kustomize', {
+            label: c.tool === 'both' ? 'helmCharts: + patchs' : 'base + overlays',
+            dim: c.tool === 'helm',
+          }),
+          pad('ns-cm', 5, -15, 7, 4, 'cert-manager', { color: '#f4f0ff' }),
+          pod('cm-0', 5.8, -13.6, c.tool === 'kust' ? '#d9dce3' : COL.purple, {
+            dim: c.tool === 'kust',
+          }),
+          card('why', -10, 12, c.label, [...c.why], { w: 330 }),
+        ).wire(
+          wire('repo', 'helm', { hidden: !helmOn || c.tool === 'both' }),
+          wire('repo', 'kust', { hidden: c.tool !== 'both' }),
+          wire('git', 'kust', { hidden: !kustOn }),
+          wire('helm', 'ns-cm', { hidden: c.tool !== 'helm' }),
+          wire('kust', 'ns-cm', { hidden: c.tool !== 'both' }),
+          ...ENVS.map((e) => wire('kust', 'ns-' + e.id, { hidden: c.tool !== 'kust' })),
+        );
+        targets(
+          b,
+          ENVS.map((e) => e.tag),
+        );
+        b.draw();
+      };
+      const msg = (
+        from: string,
+        to: string,
+        text: string,
+        color: string,
+        then?: () => void,
+      ): void => {
+        w.fly(from, to, {
+          kind: 'msg',
+          color,
+          text,
+          dur: 0.9,
+          ...(then ? { onArrive: then } : {}),
+        });
+      };
+      const play = (): void => {
+        const c = CASES[sc] ?? CASES[0];
+        if (c.tool === 'helm')
+          msg('repo', 'helm', 'chart jetstack/cert-manager', COL.purple, () => {
+            w.pulse('helm');
+            msg('helm', 'ns-cm', 'helm install · release 1', COL.purple, () => {
+              w.flash('ns-cm', 'installé, sans écrire un seul template', COL.green, { ms: 1600 });
+            });
+          });
+        else if (c.tool === 'kust')
+          msg('git', 'kust', 'base/ + overlays/', COL.green, () => {
+            w.pulse('kust');
+            render(
+              w,
+              'kust',
+              ENVS.map(
+                (e) => `overlays/${e.id} · ${e.replicas} réplique${e.replicas > 1 ? 's' : ''}`,
+              ),
+            );
+          });
+        else {
+          msg('repo', 'kust', 'chart cert-manager', COL.purple);
+          w.after(400, () => {
+            msg('git', 'kust', 'patch : tolérances', COL.yellow, () => {
+              w.pulse('kust');
+              msg('kust', 'ns-cm', 'chart rendu + patché', COL.green, () => {
+                w.flash('ns-cm', 'chart de l’éditeur, règles de la maison', COL.green, {
+                  ms: 1600,
+                });
+              });
+            });
+          });
+        }
+      };
+      const choose = (i: number): void => {
+        sc = i;
+        draw();
+        play();
+      };
+      draw();
+      b.draw(true);
+      w.legend([
+        [COL.purple, 'chart Helm'],
+        [COL.green, 'manifestes Kustomize'],
+        [COL.yellow, 'patch maison'],
+      ]);
+      w.after(700, play);
+      w.every(
+        6500,
+        () => {
+          if (!manual) choose((sc + 1) % CASES.length);
+        },
+        6500,
+      );
+      w.controls(
+        CASES.map((c, i) => ({
+          label: c.label,
+          on: () => sc === i,
+          fn: () => {
+            manual = true;
+            choose(i);
+          },
+        })),
       );
     },
   },

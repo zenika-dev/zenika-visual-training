@@ -91,6 +91,9 @@ kubectl apply -k overlays/prod
 ## Lequel choisir ?
 
 id: choisir · type: compromis · court: Choisir · apprendre: Helm ou Kustomize selon le besoin
+change: + Trois cas : logiciel tiers, environnements, chart patché
+
+Le schéma montre trois besoins concrets ; choisissez-en un pour voir quel outil y répond et ce qui circule.
 
 | Besoin                                   | Helm | Kustomize |
 | ---------------------------------------- | ---- | --------- |
