@@ -108,7 +108,7 @@ Avec une base et tous les WAL qui suivent, on restaure **à n'importe quel insta
 ## Mettre à jour sans coupure
 
 id: mise-a-jour · type: cas · court: Mise à jour · apprendre: L'ordre des redémarrages choisi par l'opérateur
-change: + Bouton « imageName 17.6 »
+change: + Bouton « imageName » : une version mineure de plus à chaque clic
 
 On change `imageName` pour une version mineure. L'opérateur ne fait pas un rolling update aveugle, il suit l'ordre d'un DBA :
 

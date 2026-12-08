@@ -424,15 +424,19 @@ export default defineScene({
         },
         400,
       );
+      /** Version mineure en cours (17.5) ; chaque mise à jour vise la suivante. */
+      let minor = 5;
+      const target = (): string => '17.' + String(minor + 1);
       const restart = (i: number, then: () => void): void => {
-        w.fly('op', 'pg-' + i, { kind: 'req', color: COL.purple, text: 'image 17.6', dur: 0.7 });
+        const v = target();
+        w.fly('op', 'pg-' + i, { kind: 'req', color: COL.purple, text: 'image ' + v, dur: 0.7 });
         w.after(800, () => {
           s.down.add(i);
           s.draw();
         });
         w.after(2200, () => {
           s.down.delete(i);
-          s.version[i] = '17.6';
+          s.version[i] = v;
           s.draw();
           then();
         });
@@ -459,8 +463,6 @@ export default defineScene({
                     otherReplica: s.primary === 2 ? 1 : 2,
                   })),
                   () => {
-                    s.version = ['17.5', '17.5', '17.5'];
-                    s.draw();
                     w.flash('op', 'réplicas d’abord', COL.yellow, { ms: 1200 });
                   },
                 ],
@@ -495,7 +497,11 @@ export default defineScene({
             on: {
               OLD_PRIMARY_UPDATED: {
                 target: 'idle',
-                actions: () => w.flash('op', 'Cluster en 17.6', COL.green, { ms: 1600 }),
+                actions: () => {
+                  w.flash('op', 'Cluster en ' + target(), COL.green, { ms: 1600 });
+                  minor++;
+                  buttons();
+                },
               },
             },
           },
@@ -503,9 +509,19 @@ export default defineScene({
       });
       const actor = createActor(machine).start();
       w.onReset(() => actor.stop());
-      const start = (): void => actor.send({ type: 'UPGRADE' });
+      const start = (): void => {
+        if (!actor.getSnapshot().matches('idle')) {
+          w.flash('op', 'mise à jour en cours', '#fff', { ms: 900 });
+          return;
+        }
+        actor.send({ type: 'UPGRADE' });
+      };
+      /** Le bouton propose toujours la version suivante. */
+      const buttons = (): void => {
+        w.controls([{ label: 'imageName ' + target(), fn: start }]);
+      };
       w.after(2000, start);
-      w.controls([{ label: 'imageName 17.6', fn: start }]);
+      buttons();
     },
   },
 });
