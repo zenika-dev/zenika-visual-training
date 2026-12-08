@@ -17,7 +17,7 @@ import bash from 'highlight.js/lib/languages/bash';
 import java from 'highlight.js/lib/languages/java';
 import properties from 'highlight.js/lib/languages/properties';
 import yaml from 'highlight.js/lib/languages/yaml';
-import type { SceneDef } from '@zenika-visual-training/engine/types';
+import type { PacketStyle, SceneDef } from '@zenika-visual-training/engine/types';
 import { EMPTY_GLOSSAIRE, type Glossaire } from './glossary';
 
 interface CalloutKind {
@@ -276,12 +276,15 @@ export interface ContentDef {
   scenes: Readonly<Record<string, SceneLoader>>;
   /** Fiches ouvertes au clic sur les éléments des scènes. */
   glossaire?: Glossaire;
+  /** Style des requêtes dans les scènes (bille en arc par défaut). */
+  paquets?: PacketStyle;
 }
 
 export interface Content {
   lessons: readonly Lesson[];
   totalSteps: number;
   glossaire: Glossaire;
+  paquets: PacketStyle;
   /** Charge la scène d'une leçon (côté navigateur uniquement). */
   loadScene(name: string): Promise<SceneDef | undefined>;
 }
@@ -302,6 +305,7 @@ export function defineContent(def: ContentDef): Content {
     lessons,
     totalSteps: lessons.reduce((n, l) => n + l.steps.length, 0),
     glossaire: def.glossaire ?? EMPTY_GLOSSAIRE,
+    paquets: def.paquets ?? 'classic',
     async loadScene(name) {
       const load = loaders.get(name);
       return load ? await load() : undefined;

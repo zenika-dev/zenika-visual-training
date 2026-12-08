@@ -11,4 +11,5 @@ export default defineContent({
   }),
   scenes: import.meta.glob<SceneDef>('./scenes/*.ts', { import: 'default' }),
   glossaire,
+  paquets: 'signal',
 });

@@ -149,6 +149,13 @@ export type Side = 'l' | 'r' | 't' | 'b' | 'mid';
 /** Cible d'un vol : une entité, un point écran, ou une case de log. */
 export type Target = string | Pt | { log: string; off?: number };
 
+/**
+ * Style des requêtes et acks lancés par `fly` :
+ * - `classic` : bille en arc (défaut) ;
+ * - `signal` : impulsion lumineuse qui suit le câble (ou la ligne droite), pastille quand il y a un texte.
+ */
+export type PacketStyle = 'classic' | 'signal';
+
 export interface PacketOptions {
   kind?: 'msg' | 'req' | 'ack' | 'batch';
   /* `undefined` accepté : les scènes passent souvent une valeur facultative (couleur d'un message, libellé). */

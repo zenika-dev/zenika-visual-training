@@ -11,6 +11,7 @@ import gsap from 'gsap';
 import { reactive } from 'vue';
 import { P, CELL, COL, INK, el, sizeOf, drawShape, cube, pill } from './iso';
 import type {
+  PacketStyle,
   CardSpec,
   Control,
   Cursor,
@@ -107,6 +108,7 @@ export interface FlashOptions {
 
 const LAYERS = ['floor', 'pads', 'links', 'packets', 'ents', 'cards', 'labels', 'fx'] as const;
 type Layer = (typeof LAYERS)[number];
+type PacketLook = 'dot' | 'pulse' | 'tag';
 
 const sameSpec = (a: Spec, b: Spec): boolean => JSON.stringify(a) === JSON.stringify(b);
 const isPt = (t: Target): t is Pt => Array.isArray(t);
@@ -122,6 +124,8 @@ const bboxOf = (g: SVGGraphicsElement): DOMRect | null => {
 
 export class World {
   readonly ui: WorldUi;
+  /** Style des requêtes de `fly` ; fixé par la formation. */
+  packetStyle: PacketStyle = 'classic';
   private readonly svg: SVGSVGElement;
   private readonly L: Record<Layer, SVGGElement>;
   private readonly ents = new Map<string, Ent>();
@@ -735,6 +739,7 @@ export class World {
   }
 
   /* ---------- paquets ---------- */
+  /* dot : bille ; pulse : impulsion le long du trajet ; tag : pastille de texte. */
   private packet(o: PacketOptions): SVGGElement {
     const g = el('g', { class: 'pkt' }, o.top ? this.L.fx : this.L.packets);
     if (o.kind === 'req')
@@ -791,7 +796,11 @@ export class World {
       len = path.getTotalLength();
     return this.travel((t) => path.getPointAtLength((o.back ? 1 - t : t) * len), len, o);
   }
-  /** D'une entité à une autre, en vol (arc à l'écran) : pratique entre cartes et blocs. */
+  /**
+   * D'une entité à une autre, en vol (arc à l'écran) : pratique entre cartes et blocs.
+   * En style `signal`, requêtes et acks deviennent une impulsion (ou une pastille s'il y a un texte)
+   * qui suit le câble dessiné entre les deux entités, ou la ligne droite à défaut.
+   */
   fly(from: Target, to: Target, o: FlyOptions = {}): gsap.core.Tween | null {
     const a = this.anchorOf(from, o.fromAt),
       b = this.anchorOf(to, o.toAt);
@@ -799,8 +808,20 @@ export class World {
       o.onDrop?.();
       return null;
     }
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]),
-      lift = o.lift ?? Math.min(70, len * 0.22);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (this.packetStyle === 'signal' && o.kind !== 'batch') {
+      const signal = o.kind === 'req' || o.kind === 'ack';
+      const look: PacketLook = signal ? (o.text ? 'tag' : 'pulse') : 'dot';
+      const wire =
+        typeof from === 'string' && typeof to === 'string' ? this.wireBetween(from, to) : null;
+      if (wire) return this.travel(wire.pt, wire.len, { top: true, ...o, look, end: b });
+      return this.travel(
+        (t) => ({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t }),
+        len,
+        { top: true, ...o, look },
+      );
+    }
+    const lift = o.lift ?? Math.min(70, len * 0.22);
     return this.travel(
       (t) => ({
         x: a[0] + (b[0] - a[0]) * t,
@@ -809,6 +830,22 @@ export class World {
       len,
       { top: true, ...o },
     );
+  }
+  /** Le câble dessiné entre deux entités, dans un sens ou dans l'autre. */
+  private wireBetween(
+    from: string,
+    to: string,
+  ): { pt: (t: number) => { x: number; y: number }; len: number } | null {
+    for (const L of this.links.values()) {
+      const fwd = L.s.from === from && L.s.to === to,
+        rev = L.s.from === to && L.s.to === from;
+      if (!fwd && !rev) continue;
+      const path = L.path,
+        len = path.getTotalLength();
+      if (!len) return null;
+      return { pt: (t) => path.getPointAtLength((rev ? 1 - t : t) * len), len };
+    }
+    return null;
   }
   /** Au sol, d'une entité à une autre, sans lien dessiné. */
   run(from: string, to: string, o: RunOptions = {}): gsap.core.Tween | null {
@@ -845,14 +882,57 @@ export class World {
   private travel(
     pt: (t: number) => { x: number; y: number },
     len: number,
-    o: TravelOptions,
+    o: TravelOptions & { look?: PacketLook; end?: Pt },
   ): gsap.core.Tween {
-    const g = this.packet(o);
+    const look = o.look ?? 'dot';
+    const g =
+      look === 'pulse'
+        ? el('g', { class: 'pkt pulse' }, o.top ? this.L.fx : this.L.packets)
+        : look === 'tag'
+          ? this.tag(o)
+          : this.packet(o);
     const st = { t: 0 };
-    const put = (): void => {
-      const p = pt(st.t);
-      g.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
-    };
+    let put: () => void;
+    if (look === 'pulse') {
+      const color = o.color ?? '#fff';
+      const strokes = [
+        el('path', { fill: 'none', stroke: INK, 'stroke-width': 8, 'stroke-linecap': 'round' }, g),
+        el(
+          'path',
+          { fill: 'none', stroke: color, 'stroke-width': 5, 'stroke-linecap': 'round' },
+          g,
+        ),
+        el(
+          'path',
+          {
+            fill: 'none',
+            stroke: '#fff',
+            'stroke-width': 1.6,
+            'stroke-linecap': 'round',
+            opacity: 0.85,
+          },
+          g,
+        ),
+      ];
+      const head = el('circle', { r: 3.2, fill: '#fff', stroke: INK, 'stroke-width': 1.3 }, g);
+      const tail = Math.min(0.5, 42 / Math.max(len, 1));
+      put = (): void => {
+        const pts: string[] = [];
+        for (let k = 0; k <= 8; k++) {
+          const p = pt(Math.max(0, st.t - (tail * (8 - k)) / 8));
+          pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+        }
+        const d = 'M' + pts.join(' L');
+        for (const s of strokes) s.setAttribute('d', d);
+        const h = pt(st.t);
+        head.setAttribute('cx', h.x.toFixed(1));
+        head.setAttribute('cy', h.y.toFixed(1));
+      };
+    } else
+      put = (): void => {
+        const p = pt(st.t);
+        g.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+      };
     put();
     const end = o.failAt ?? 1;
     return this.tween(st, {
@@ -868,8 +948,32 @@ export class World {
           o.onFail?.();
           return;
         }
-        if (o.pop !== false) this.burst([p.x, p.y], 'ok', o.color);
+        if (o.pop !== false) this.burst(o.end ?? [p.x, p.y], 'ok', o.color);
+        else if (look !== 'dot') this.ripple(o.end ?? [p.x, p.y], o.color ?? INK);
         o.onArrive?.();
+      },
+    });
+  }
+  /** Pastille voyageuse : le texte est le paquet, la couleur en pastille à gauche. */
+  private tag(o: PacketOptions): SVGGElement {
+    const g = el('g', { class: 'pkt tag' }, o.top ? this.L.fx : this.L.packets);
+    pill(g, 0, 0, o.text ?? '', o.textFill ?? '#fff', { fs: o.fs ?? 9.5, icon: o.color ?? INK });
+    return g;
+  }
+  /** Onde discrète à l'arrivée d'un signal. */
+  private ripple(at: Pt, color: string): void {
+    const ring = el(
+      'circle',
+      { cx: at[0], cy: at[1], r: 3, fill: 'none', stroke: color, 'stroke-width': 2 },
+      this.L.fx,
+    );
+    gsap.to(ring, {
+      attr: { r: 16 },
+      opacity: 0,
+      duration: 0.45,
+      ease: 'power2.out',
+      onComplete: () => {
+        ring.remove();
       },
     });
   }

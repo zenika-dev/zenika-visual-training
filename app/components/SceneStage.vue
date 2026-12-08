@@ -171,6 +171,7 @@ const reportLoadError = (e: unknown): void => {
 onMounted(() => {
   if (!svg.value) return;
   world.value = new World(svg.value);
+  world.value.packetStyle = course.paquets;
   world.value.setInfoResolver((spec) => course.glossaire.resolve(spec));
   ui.value = world.value.ui;
   window.addEventListener('keydown', closeOnEscape);
