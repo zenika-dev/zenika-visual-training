@@ -1108,15 +1108,8 @@ export function fluxSim(w: World, cfg: FluxConfig, log: SimLogger): FluxSim {
             return;
           }
           const again = retry && pr.written.has(seq);
-          if (again && idempotent()) {
-            // le broker connaît déjà ce numéro de séquence
-            w.flash(
-              lid(p),
-              `m${batch[0]?.messageId ?? ''} : doublon écarté (idempotence)`,
-              COL.green,
-              { ms: 1400 },
-            );
-          } else {
+          // Un renvoi déjà écrit est acquitté silencieusement avec l'idempotence.
+          if (!again || !idempotent()) {
             if (again) {
               stats.duplicated += n;
               w.flash(lid(p), `renvoi : ${n} doublon(s) écrit(s)`, COL.pink, { ms: 1600 });
