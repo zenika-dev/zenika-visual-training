@@ -16,12 +16,16 @@ import { courseSchema } from '../../utils/course-schema';
 import { useFormationOgImage } from '../../composables/useFormationOgImage';
 import CourseSearch from '../../components/CourseSearch.vue';
 import CourseDiagram from '../../components/CourseDiagram.vue';
+import SequenceTimeline from '../../components/SequenceTimeline.vue';
 
 const route = useRoute();
 const loading = loadCourse(routeParam(route.params['formation']));
 if (!loading)
   throw createError({ statusCode: 404, statusMessage: 'Formation introuvable', fatal: true });
 const course = await loading;
+const firstLesson = course.lessons[0];
+const firstStep = firstLesson?.steps[0];
+const preview = firstLesson && firstStep && course.sequences?.[firstLesson.scene]?.[firstStep.id];
 
 const sections = LESSON_SECTIONS.map(({ id, title }) => ({
   id,
@@ -100,14 +104,21 @@ useSeoMeta({
             <p>{{ course.accroche }}</p>
             <div class="site-stats">
               <span><b>{{ course.lessons.length }}</b> leçons</span>
-              <span><b>{{ course.totalSteps }}</b> étapes animées</span>
+              <span
+                ><b>{{ course.totalSteps }}</b>
+                {{ course.sequences ? 'étapes' : 'étapes animées' }}</span
+              >
               <span><b>{{ duree }}</b> environ</span>
             </div>
             <NuxtLink v-if="start" :to="start" class="site-cta">
               {{ started ? 'Reprendre' : 'Commencer' }} →
             </NuxtLink>
           </div>
-          <CourseDiagram :variant="course.slug" />
+          <figure v-if="preview" class="sequence-preview">
+            <figcaption>{{ preview.scenarios[0].label }}</figcaption>
+            <SequenceTimeline :scenario="preview.scenarios[0]" />
+          </figure>
+          <CourseDiagram v-else :variant="course.slug" />
         </div>
       </div>
     </header>
@@ -143,3 +154,19 @@ useSeoMeta({
     </footer>
   </div>
 </template>
+
+<style scoped>
+.sequence-preview {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #dfe5ef;
+  border-radius: 14px;
+  background: #f9fafd;
+}
+.sequence-preview figcaption {
+  margin-bottom: 6px;
+  color: #293650;
+  font-weight: 800;
+}
+</style>

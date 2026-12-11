@@ -1,5 +1,6 @@
 import type { PacketStyle, SceneDef } from '@zenika-visual-training/engine/types';
 import { EMPTY_GLOSSAIRE, type Glossaire } from './glossary';
+import type { CourseSequences } from './sequence';
 
 export interface CalloutKind {
   cls: 'cle' | 'savoir' | 'attention';
@@ -100,7 +101,8 @@ export interface ContentDef {
   /** Modules générés par Vite à partir des leçons Markdown. */
   lecons: Readonly<Record<string, Lesson>>;
   /** `import.meta.glob<SceneDef>('./scenes/*.ts', { import: 'default' })` */
-  scenes: Readonly<Record<string, SceneLoader>>;
+  scenes?: Readonly<Record<string, SceneLoader>>;
+  sequences?: CourseSequences;
   /** Fiches ouvertes au clic sur les éléments des scènes. */
   glossaire?: Glossaire;
   /** Style des requêtes dans les scènes (bille en arc par défaut). */
@@ -112,6 +114,7 @@ export interface Content {
   totalSteps: number;
   glossaire: Glossaire;
   paquets: PacketStyle;
+  sequences?: CourseSequences;
   /** Charge la scène d'une leçon (côté navigateur uniquement). */
   loadScene(name: string): Promise<SceneDef | undefined>;
 }
@@ -123,7 +126,7 @@ export function defineContent(def: ContentDef): Content {
   const lessons = Object.values(def.lecons).sort((a, b) => a.numero - b.numero);
   if (!lessons.length) throw new Error('Aucune leçon dans cours/');
   const loaders = new Map(
-    Object.entries(def.scenes).map(([path, load]) => [
+    Object.entries(def.scenes ?? {}).map(([path, load]) => [
       (path.split('/').pop() ?? path).replace(/\.ts$/, ''),
       load,
     ]),
@@ -133,6 +136,7 @@ export function defineContent(def: ContentDef): Content {
     totalSteps: lessons.reduce((n, l) => n + l.steps.length, 0),
     glossaire: def.glossaire ?? EMPTY_GLOSSAIRE,
     paquets: def.paquets ?? 'classic',
+    ...(def.sequences && { sequences: def.sequences }),
     async loadScene(name) {
       const load = loaders.get(name);
       return load ? await load() : undefined;

@@ -15,6 +15,7 @@ import type { Lesson, Step } from '../utils/course';
 import { useCourse } from '../composables/useCourse';
 import { formationPath, stepPath } from '../utils/paths';
 import SceneStage from './SceneStage.vue';
+import SequenceDiagram from './SequenceDiagram.vue';
 import LessonPanel from './LessonPanel.vue';
 import CourseNav from './CourseNav.vue';
 import CourseSearch from './CourseSearch.vue';
@@ -22,6 +23,7 @@ import CourseSearch from './CourseSearch.vue';
 const props = defineProps<{ lesson: Lesson; step: Step }>();
 const course = useCourse();
 const { lessons, totalSteps } = course;
+const sequence = computed(() => course.sequences?.[props.lesson.scene]?.[props.step.id]);
 
 /* ---- navigation ---- */
 const lessonIndex = computed(() =>
@@ -193,13 +195,15 @@ function onRailCancel(): void {
 
 /* ---- clavier ---- */
 const stage = ref<StageApi | null>(null);
-useShortcut('arrowleft', prev, { repeat: true });
-useShortcut('arrowright', next, { repeat: true });
-useShortcut('r shift+r', () => stage.value?.replay());
+const canNavigateWithArrows = (): boolean => !document.activeElement?.closest('[role="tablist"]');
+useShortcut('arrowleft', prev, { repeat: true, when: canNavigateWithArrows });
+useShortcut('arrowright', next, { repeat: true, when: canNavigateWithArrows });
+useShortcut('r shift+r', () => stage.value?.replay(), { when: () => !sequence.value });
 useShortcut('mod+b', toggleNav, { description: 'Replier le sommaire' });
 useShortcut('g shift+g', toggleGuide, { description: 'Replier le guide' });
 useShortcut('space', () => stage.value?.togglePause(), {
-  when: () => !document.activeElement?.closest('button, a[href], [role="button"]'),
+  when: () =>
+    !sequence.value && !document.activeElement?.closest('button, a[href], [role="button"]'),
 });
 
 let media: MediaQueryList | null = null;
@@ -353,7 +357,12 @@ onBeforeUnmount(() => {
           </div>
           <p class="resume">{{ lesson.resume }}</p>
 
-          <SceneStage ref="stage" :lesson="lesson" :step="step" />
+          <SequenceDiagram
+            v-if="sequence"
+            :key="lesson.slug + '/' + step.id"
+            :sequence="sequence"
+          />
+          <SceneStage v-else ref="stage" :lesson="lesson" :step="step" />
 
           <div class="stepper">
             <div class="stepper__head">
@@ -385,6 +394,7 @@ onBeforeUnmount(() => {
             :lesson="lesson"
             :step="step"
             :total="lesson.steps.length"
+            :animated="!sequence"
             :has-next-lesson="Boolean(nextLesson)"
             :has-previous-lesson="Boolean(previousLesson)"
             @prev="prev"

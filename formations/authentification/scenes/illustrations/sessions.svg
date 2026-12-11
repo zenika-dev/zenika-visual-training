@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 120">
+  <ellipse cx="72" cy="111" rx="57" ry="5" fill="#222b49" opacity=".12"/>
+  <ellipse cx="72" cy="110" rx="42" ry="3" fill="#222b49" opacity=".12"/>
+  <path d="M28 34h88v57c0 11-20 19-44 19s-44-8-44-19Z" fill="#9b664b"/>
+  <path d="M31 34h82v53c0 10-18 17-41 17s-41-7-41-17Z" fill="#cf956b"/>
+  <path d="M35 39h15v58q-10-3-15-8z" fill="#eab586" opacity=".85"/>
+  <path d="M91 41h22v47q-5 8-22 13Z" fill="#af7556"/>
+  <path d="M29 51c0 10 19 18 43 18s43-8 43-18M29 72c0 10 19 18 43 18s43-8 43-18" fill="none" stroke="#8a5847" stroke-width="2"/>
+  <path d="M31 54c5 8 22 14 41 14s36-6 41-14M31 75c5 8 22 14 41 14s36-6 41-14" fill="none" stroke="#f4c89e" stroke-width="1.3"/>
+  <ellipse cx="72" cy="34" rx="44" ry="18" fill="#f3cda4"/>
+  <ellipse cx="72" cy="34" rx="34" ry="12" fill="#e4aa80"/>
+  <ellipse cx="72" cy="34" rx="17" ry="6" fill="#f2bc93"/>
+  <path d="M44 30c6-4 15-6 27-6" fill="none" stroke="#ffe0bf" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M94 58h9m-9 22h9m-9 19h9" stroke="#ffdfa7" stroke-width="2" stroke-linecap="round"/>
+</svg>

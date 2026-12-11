@@ -8,6 +8,7 @@ defineProps<{
   lesson: Lesson;
   step: Step;
   total: number;
+  animated: boolean;
   hasNextLesson: boolean;
   hasPreviousLesson: boolean;
 }>();
@@ -51,7 +52,8 @@ const { rebaseHtml } = useBase();
       <span v-else class="done">✓ Leçon terminée</span>
     </div>
     <div class="keys muted">
-      <kbd>←</kbd> <kbd>→</kbd> étapes · <kbd>R</kbd> rejouer · <kbd>Espace</kbd> pause ·
+      <kbd>←</kbd> <kbd>→</kbd> étapes ·
+      <template v-if="animated"><kbd>R</kbd> rejouer · <kbd>Espace</kbd> pause · </template>
       <kbd>Ctrl/⌘ B</kbd> sommaire · <kbd>G</kbd> guide
     </div>
   </section>

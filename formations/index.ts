@@ -4,6 +4,7 @@
  * cours/*.md et scenes/*.ts, puis une ligne ici.
  */
 import type { Content, Formation } from '~/utils/course';
+import authentification from './authentification/formation';
 import kafka from './kafka/formation';
 import kubernetes from './kubernetes/formation';
 
@@ -15,4 +16,5 @@ export interface FormationEntry extends Formation {
 export const FORMATIONS: readonly FormationEntry[] = [
   { ...kafka, load: async () => (await import('./kafka/contenu')).default },
   { ...kubernetes, load: async () => (await import('./kubernetes/contenu')).default },
+  { ...authentification, load: async () => (await import('./authentification/contenu')).default },
 ];
