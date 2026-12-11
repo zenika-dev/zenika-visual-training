@@ -74,6 +74,7 @@ interface Ent {
 }
 interface CubeView {
   g: SVGGElement;
+  caption: SVGGElement;
   inner: SVGGElement | null;
   pos: { x: number; z: number; o: number };
   key: string | null;
@@ -108,7 +109,7 @@ export interface FlashOptions {
 
 const LAYERS = ['floor', 'pads', 'links', 'packets', 'ents', 'cards', 'labels', 'fx'] as const;
 type Layer = (typeof LAYERS)[number];
-type PacketLook = 'dot' | 'pulse' | 'tag';
+type PacketLook = 'dot' | 'pulse' | 'tag' | 'drone';
 
 const sameSpec = (a: Spec, b: Spec): boolean => JSON.stringify(a) === JSON.stringify(b);
 const isPt = (t: Target): t is Pt => Array.isArray(t);
@@ -802,6 +803,7 @@ export class World {
   }
   /** Rendu d'un paquet selon le style de la formation ; `null` pour la bille en arc classique. */
   private lookOf(o: PacketOptions): PacketLook | null {
+    if (o.kind === 'drone') return 'drone';
     const signal = o.kind === 'req' || o.kind === 'ack';
     if (this.packetStyle === 'classic' || o.kind === 'batch') return null;
     if (this.packetStyle === 'requests' && !signal) return null;
@@ -900,10 +902,13 @@ export class World {
         ? el('g', { class: 'pkt pulse' }, o.top ? this.L.fx : this.L.packets)
         : look === 'tag'
           ? this.tag(o)
-          : this.packet(o);
+          : look === 'drone'
+            ? el('g', { class: 'pkt drone' }, this.L.fx)
+            : this.packet(o);
     const st = { t: 0 };
     let put: () => void;
-    if (look === 'pulse') {
+    if (look === 'drone') put = this.drone(g, pt, o, st);
+    else if (look === 'pulse') {
       const color = o.color ?? '#fff';
       const strokes = [
         el('path', { fill: 'none', stroke: INK, 'stroke-width': 8, 'stroke-linecap': 'round' }, g),
@@ -963,6 +968,98 @@ export class World {
         o.onArrive?.();
       },
     });
+  }
+  /**
+   * Drone de livraison : il décolle du départ, survole le trajet en portant une caisse
+   * de la couleur du paquet, puis se pose. Son ombre reste au sol, sur le trajet.
+   */
+  private drone(
+    g: SVGGElement,
+    pt: (t: number) => { x: number; y: number },
+    o: PacketOptions,
+    st: { t: number },
+  ): () => void {
+    const ALT = 22;
+    const shadow = el('ellipse', { rx: 9, ry: 3.2, fill: INK, opacity: 0.22 }, g);
+    const craft = el('g', {}, g);
+    const tilt = el('g', {}, craft);
+    // caisse suspendue sous le corps
+    el('line', { x1: 0, y1: 1, x2: 0, y2: 5, stroke: INK, 'stroke-width': 1.3 }, tilt);
+    el(
+      'rect',
+      {
+        x: -5,
+        y: 4,
+        width: 10,
+        height: 8,
+        rx: 1.5,
+        fill: o.color ?? COL.orange,
+        stroke: INK,
+        'stroke-width': 1.4,
+      },
+      tilt,
+    );
+    el(
+      'line',
+      { x1: -5, y1: 8, x2: 5, y2: 8, stroke: INK, 'stroke-width': 0.9, opacity: 0.5 },
+      tilt,
+    );
+    // bras et rotors
+    el('line', { x1: -11, y1: -4, x2: 11, y2: -4, stroke: INK, 'stroke-width': 1.6 }, tilt);
+    const rotors = [-11, 11].map((x) =>
+      el(
+        'ellipse',
+        {
+          cx: x,
+          cy: -6,
+          rx: 6,
+          ry: 1.6,
+          fill: '#fff',
+          stroke: INK,
+          'stroke-width': 1.1,
+          opacity: 0.9,
+        },
+        tilt,
+      ),
+    );
+    // corps et voyant
+    el(
+      'rect',
+      {
+        x: -7,
+        y: -7,
+        width: 14,
+        height: 9,
+        rx: 4,
+        fill: COL.grey,
+        stroke: INK,
+        'stroke-width': 1.5,
+      },
+      tilt,
+    );
+    el('circle', { cx: 3, cy: -3, r: 1.7, fill: COL.gold, stroke: INK, 'stroke-width': 0.8 }, tilt);
+    if (o.text) pill(craft, 0, -20, o.text, o.textFill ?? '#fff', { fs: o.fs ?? 9.5 });
+    const ramp = 0.18;
+    return (): void => {
+      const t = Math.min(1, Math.max(0, st.t));
+      const p = pt(t);
+      const ahead = pt(Math.min(1, t + 0.02)),
+        behind = pt(Math.max(0, t - 0.02));
+      const k = Math.min(1, t / ramp, (1 - t) / ramp);
+      const lift = ALT * k * k * (3 - 2 * k);
+      const bob = Math.sin(t * 40) * 1.2 * k;
+      const dir = Math.sign(ahead.x - behind.x);
+      shadow.setAttribute('cx', p.x.toFixed(1));
+      shadow.setAttribute('cy', p.y.toFixed(1));
+      shadow.setAttribute('opacity', (0.12 + 0.12 * (1 - k)).toFixed(2));
+      craft.setAttribute(
+        'transform',
+        `translate(${p.x.toFixed(1)} ${(p.y - lift - bob).toFixed(1)})`,
+      );
+      tilt.setAttribute('transform', `rotate(${(dir * 9 * k).toFixed(1)})`);
+      const spin = Math.abs(Math.cos(t * 90));
+      for (const r of rotors) r.setAttribute('rx', (2 + 4 * spin).toFixed(1));
+    };
   }
   /** Pastille voyageuse : le texte est le paquet, la couleur en pastille à gauche. */
   private tag(o: PacketOptions): SVGGElement {
@@ -1337,6 +1434,7 @@ export class World {
       if (!c) {
         const view: CubeView = {
           g: el('g', {}, e.extra),
+          caption: el('g', { 'pointer-events': 'none' }, e.extra),
           inner: null,
           pos: { x: lx, z: instant ? 0.3 : 2.2, o: instant ? 1 : 0 },
           key: null,
@@ -1366,7 +1464,7 @@ export class World {
             },
           });
       }
-      const key = `${r.color}|${r.lost}|${r.label}|${r.dup}|${r.ghost}`;
+      const key = `${r.color}|${r.lost}|${r.label}|${r.dup}|${r.ghost}|${r.messageId}`;
       let inner = c.inner;
       if (c.key !== key || !inner) {
         c.key = key;
@@ -1376,6 +1474,26 @@ export class World {
         cube(inner, r.lost ? COL.pink : (r.color ?? COL.orange), r.label ?? String(r.off), {
           dash: Boolean(r.dup),
         });
+        c.caption.replaceChildren();
+        if (r.messageId !== undefined) {
+          el(
+            'text',
+            {
+              x: 0,
+              y: 17,
+              'text-anchor': 'middle',
+              'font-size': 8,
+              fill: INK,
+              'paint-order': 'stroke',
+              stroke: '#fff',
+              'stroke-width': 3,
+              'stroke-linejoin': 'round',
+            },
+            c.caption,
+          ).textContent = `m${r.messageId}`;
+          el('title', {}, inner).textContent =
+            `Message m${r.messageId} · offset ${r.off} · clé ${r.key ?? 'absente'}${r.dup ? ' · doublon' : ''}`;
+        }
         inner.classList.toggle('lost', Boolean(r.lost));
         inner.classList.toggle('ghost', Boolean(r.ghost));
       }
@@ -1385,8 +1503,10 @@ export class World {
     for (const [off, c] of d.cubes)
       if (!seen.has(off)) {
         d.cubes.delete(off);
-        if (instant) c.g.remove();
-        else
+        if (instant) {
+          c.g.remove();
+          c.caption.remove();
+        } else
           gsap.to(c.pos, {
             o: 0,
             z: c.pos.z + (off < start ? 0 : 1),
@@ -1396,6 +1516,7 @@ export class World {
             },
             onComplete: () => {
               c.g.remove();
+              c.caption.remove();
             },
           });
       }
@@ -1425,6 +1546,8 @@ export class World {
     }
     this.drawFlag(e, d, start, n, instant);
     this.drawCursors(e, d, start, n);
+    // En SVG, l’ordre du DOM tient lieu de z-index : toutes les légendes passent après les cubes.
+    for (const c of d.cubes.values()) e.extra.append(c.caption);
   }
   private drawFlag(e: Ent, d: LogData, start: number, n: number, instant: boolean): void {
     if (d.hw === null || d.hw - start < 0 || d.hw - start > n) {
@@ -1513,7 +1636,12 @@ export class World {
       );
       const prefix = c.label ? `${c.label} · ` : '';
       const offsetLabel = c.hollow ? 'Commit' : 'Offset';
-      const txt = out ? `${prefix}${offsetLabel} ${c.off} · ${start - c.off} hors champ` : c.label;
+      const outTxt = c.compact
+        ? c.hollow
+          ? ''
+          : `${prefix}−${start - c.off}`
+        : `${prefix}${offsetLabel} ${c.off} · ${start - c.off} hors champ`;
+      const txt = out ? outTxt : c.label;
       if (txt) {
         const [tx, ty] = P(x + 0.4, y0 + 0.4);
         el(
@@ -1536,6 +1664,8 @@ export class World {
     const [x, y] = P(c.pos.x, 0.22, c.pos.z);
     c.g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
     c.g.style.opacity = String(c.pos.o);
+    c.caption.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    c.caption.style.opacity = String(c.pos.o);
   }
 
   /* ---------- caméra ---------- */

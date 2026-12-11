@@ -26,7 +26,13 @@ function siteRoutes(rootDir: string): string[] {
           const n = readFileSync(join(dir, f), 'utf8').match(/^## /gm)?.length ?? 0;
           return Array.from({ length: n }, (_, i) => `/${formation}/${slug}/${i + 1}`);
         });
-      return [`/${formation}`, ...steps];
+      return [
+        `/${formation}`,
+        ...(formation === 'kafka'
+          ? ['/kafka/simulateur', '/kafka/simulateur/flux', '/kafka/simulateur/cluster']
+          : []),
+        ...steps,
+      ];
     });
 }
 

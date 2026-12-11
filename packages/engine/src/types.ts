@@ -158,7 +158,8 @@ export type Target = string | Pt | { log: string; off?: number };
 export type PacketStyle = 'classic' | 'signal' | 'requests';
 
 export interface PacketOptions {
-  kind?: 'msg' | 'req' | 'ack' | 'batch';
+  /** `drone` : petit robot volant qui porte une caisse de la couleur du paquet, quel que soit le style. */
+  kind?: 'msg' | 'req' | 'ack' | 'batch' | 'drone';
   /* `undefined` accepté : les scènes passent souvent une valeur facultative (couleur d'un message, libellé). */
   color?: string | undefined;
   r?: number;
@@ -198,6 +199,8 @@ export interface RunOptions extends TravelOptions {
 /** Message posé dans un log. Les scènes peuvent y ranger leurs propres données dans `data`. */
 export interface Rec {
   off: number;
+  /** Identité du message, conservée lors des renvois, distincte de son offset. */
+  messageId?: number;
   color?: string;
   label?: string;
   key?: string | null;
@@ -228,6 +231,8 @@ export interface Cursor {
   row?: number;
   label?: string | null;
   lcolor?: string;
+  /** Hors du champ affiché : un rappel court (« A · −46 ») et rien pour un curseur creux. */
+  compact?: boolean;
 }
 
 /* ---------- interface ---------- */

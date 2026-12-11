@@ -103,9 +103,18 @@ useSeoMeta({
               <span><b>{{ course.totalSteps }}</b> étapes animées</span>
               <span><b>{{ duree }}</b> environ</span>
             </div>
-            <NuxtLink v-if="start" :to="start" class="site-cta">
-              {{ started ? 'Reprendre' : 'Commencer' }} →
-            </NuxtLink>
+            <div class="site-cta-row">
+              <NuxtLink v-if="start" :to="start" class="site-cta">
+                {{ started ? 'Reprendre' : 'Commencer' }} →
+              </NuxtLink>
+              <NuxtLink
+                v-if="course.slug === 'kafka'"
+                to="/kafka/simulateur/flux/"
+                class="site-cta site-cta--secondary"
+              >
+                Simulateur interactif →
+              </NuxtLink>
+            </div>
           </div>
           <CourseDiagram :variant="course.slug" />
         </div>
@@ -143,3 +152,19 @@ useSeoMeta({
     </footer>
   </div>
 </template>
+
+<style scoped>
+.site-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.site-cta--secondary {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.site-cta--secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+</style>
